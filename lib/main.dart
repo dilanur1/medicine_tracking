@@ -137,11 +137,13 @@ class Dose {
 class IntervalDaysPicker extends StatefulWidget {
   final int value;
   final ValueChanged<int> onChanged;
+  final bool enabled;
 
   const IntervalDaysPicker({
     super.key,
     required this.value,
     required this.onChanged,
+    this.enabled = true,
   });
 
   @override
@@ -165,11 +167,12 @@ class _IntervalDaysPickerState extends State<IntervalDaysPicker> {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
+    final custom = widget.enabled && _custom;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         DropdownButtonFormField<bool>(
-          value: _custom,
+          value: custom,
           isExpanded: true, // Metin uzunsa alta kaymasını veya sığmasını sağlar
           decoration: InputDecoration(
             labelText: s.intervalDaysLabel,
@@ -179,12 +182,14 @@ class _IntervalDaysPickerState extends State<IntervalDaysPicker> {
             DropdownMenuItem(value: false, child: Text(s.everyDay, overflow: TextOverflow.ellipsis)),
             DropdownMenuItem(value: true, child: Text(s.customInterval, overflow: TextOverflow.ellipsis)),
           ],
-          onChanged: (val) {
-            setState(() => _custom = val ?? false);
-            widget.onChanged(_custom ? _parsed : 1);
-          },
+          onChanged: widget.enabled
+            ? (val) {
+                setState(() => _custom = val ?? false);
+                widget.onChanged(_custom ? _parsed : 1);
+              }
+            : null,
         ),
-        if (_custom) ...[
+        if (custom) ...[
           const SizedBox(height: 12),
           TextField(
             controller: _controller,
@@ -218,7 +223,6 @@ class MealPicker extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(s.meal, style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 4),
           Wrap(
             spacing: 8,
@@ -370,17 +374,17 @@ class _MedicineDialogState extends State<MedicineDialog> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(s.addTime, style: const TextStyle(fontWeight: FontWeight.bold)),
-                ElevatedButton(
-                  onPressed: _pickTime,
-                  style: ElevatedButton.styleFrom(
+                Text(s.addReminderTime),
+                    ElevatedButton(
+                      onPressed: _pickTime,
+                      style: ElevatedButton.styleFrom(
                     
-                    shape: RoundedRectangleBorder(
+                        shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12), // Hafif yuvarlatılmış köşeler
-                    ),
+                        ),
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1), // İç boşluk
-                  ),
-                  child: const Icon(Icons.add_alarm),
+                      ),
+                      child: const Icon(Icons.add_alarm),
                 )
               ],
             ),
@@ -450,6 +454,16 @@ class NotificationService {
   static const actionTaken = 'action_taken';
 
   static void Function(String actionId, int medId, int minutes, int occurrence)? onNotificationAction;
+  static final List<(String, int, int, int)> pendingActions = [];
+
+  static void _dispatch(String actionId, int medId, int minutes, int occ) {
+    final cb = onNotificationAction;
+    if (cb != null) {
+      cb(actionId, medId, minutes, occ);
+    } else {
+      pendingActions.add((actionId, medId, minutes, occ));
+    }
+  }
 
   AppStrings get _strings =>
       AppStrings.forLocale(
@@ -481,6 +495,11 @@ class NotificationService {
       onDidReceiveNotificationResponse: _onNotificationResponse,
       onDidReceiveBackgroundNotificationResponse: backgroundNotificationResponseHandler,
     );
+    final launch = await _plugin.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp == true &&
+        launch!.notificationResponse != null) {
+      _onNotificationResponse(launch.notificationResponse!);
+    }
   }
 
   static void _onNotificationResponse(NotificationResponse response) {
@@ -496,7 +515,7 @@ class NotificationService {
     final actionId = response.actionId;
 
     if (actionId != null) {
-      onNotificationAction?.call(actionId, medId, minutes, occurrence);
+      _dispatch(actionId, medId, minutes, occurrence);
     }
   }
 
@@ -850,6 +869,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       await NotificationService.instance.cancelAll();
     }
     setState(() => _loading = false);
+    final queued = List.of(NotificationService.pendingActions);
+    NotificationService.pendingActions.clear();
+    for (final a in queued) {
+      _handleNotificationAction(a.$1, a.$2, a.$3);
+    }
     _rescheduleAll();
     _maybeShowDisclaimer();
   }
@@ -1048,16 +1072,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _handleNotificationAction(String actionId, int medId, int minutes) async {
+    if (_loading) {
+      NotificationService.pendingActions.add((actionId, medId, minutes, 0));
+      return;
+    }
     final medMatches = _meds.where((m) => m.id == medId);
     if (medMatches.isEmpty) return;
-    
-    final todayStr = dateKey(_today);
-    final doseKeyStr = '$todayStr|$medId|$minutes';
 
-    if (actionId == NotificationService.actionTaken) {
-      if (!_taken.contains(doseKeyStr)) {
-        await _setTaken(doseKeyStr, true);
-      }
+    final doseKeyStr = '${dateKey(dateOnly(DateTime.now()))}|$medId|$minutes';
+    if (actionId == NotificationService.actionTaken &&
+        !_taken.contains(doseKeyStr)) {
+      await _setTaken(doseKeyStr, true);
     }
   }
 
@@ -1609,7 +1634,7 @@ class _AddDialogState extends State<_AddDialog> {
         name,
         _dose.text.trim(),
         times,
-        _intervalDays,
+        _useInterval ? 1 : _intervalDays,
         stockCount: int.tryParse(_stockController.text.trim()),
         endDate: _endDate,
         meal: _meal,
@@ -1707,6 +1732,7 @@ class _AddDialogState extends State<_AddDialog> {
             ],
             const SizedBox(height: 8),
             IntervalDaysPicker(
+              enabled: !_useInterval,
               value: _intervalDays,
               onChanged: (v) => _intervalDays = v,
             ),

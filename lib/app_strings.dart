@@ -57,21 +57,6 @@ class AppStrings {
     }
   }
 
-  String get intervalDaysText {
-    switch (_lang) {
-      case 'tr': return 'Kaç günde bir içilecek? (Örn: 1 = Her gün, 2 = 2 günde bir)';
-      case 'es': return '¿Cada cuántos días? (Ej: 1 = Diario, 2 = Cada 2 días)';
-      case 'de': return 'Alle wie viele Tage? (Z.B. 1 = Täglich)';
-      case 'fr': return '¿Cada cuántos días? (Ej: 1 = Diario, 2 = Cada 2 días)';
-      case 'it': return 'Con quale frequenza deve essere assunto? (es. 1 = Ogni giorno, 2 = A giorni alterni)';
-      case 'ru': return 'Как часто следует его принимать? (например, 1 = ежедневно, 2 = через день)';
-      case 'zh': return '多久服用一次？ （例如：1 = 每天，2 = 隔天）';
-      case 'ja': return 'どのくらいの頻度で服用すべきですか？（例：1 = 毎日、2 = 1日おき）';
-      case 'ar': return 'كم مرة يجب تناوله؟ (مثلاً: 1 = يومياً، 2 = يوماً بعد يوم)';
-      default: return 'Every X days (e.g., 1 = Daily)';
-    }
-  }
-
   // AppStrings sınıfına eklenecekler:
   String get everyDay {
     switch (_lang) {
@@ -583,18 +568,33 @@ String get settings {
     }
   }
 
+  String get addReminderTime {
+    switch (_lang) {
+      case 'tr': return 'Hatırlatma saati ekle';
+      case 'es': return 'Añadir hora de recordatorio';
+      case 'de': return 'Erinnerungszeit hinzufügen';
+      case 'fr': return 'Ajouter une heure de rappel';
+      case 'it': return 'Aggiungi orario promemoria';
+      case 'ru': return 'Добавить время напоминания';
+      case 'zh': return '添加提醒时间';
+      case 'ja': return 'リマインダー時刻を追加';
+      case 'ar': return 'إضافة وقت التذكير';
+      default: return 'Add reminder time';
+    }
+  }
+
   String get addTime {
     switch (_lang) {
-      case 'tr': return 'Zaman Ekle';
-      case 'es': return 'Añadir Hora';
-      case 'de': return 'Zeit hinzufügen';
-      case 'fr': return 'Ajouter une Heure';
-      case 'it': return 'Aggiungi Orario';
-      case 'ru': return 'Добавить время';
-      case 'zh': return '添加时间';
-      case 'ja': return '時間を追加';
-      case 'ar': return 'إضافة وقت';
-      default: return 'Add Time';
+      case 'tr': return 'İlaç saati ekle';
+      case 'es': return 'Añadir hora de medicación';
+      case 'de': return 'Medikamenteneinnahmezeit hinzufügen';
+      case 'fr': return "Ajouter l'heure de prise des médicaments";
+      case 'it': return 'Aggiungi orario di assunzione dei farmaci';
+      case 'ru': return 'Добавить время приема лекарства';
+      case 'zh': return '增加服藥時間';
+      case 'ja': return '服薬時間を追加する';
+      case 'ar': return 'أضف وقت تناول الدواء';
+      default: return 'Add medication time';
     }
   }
 
