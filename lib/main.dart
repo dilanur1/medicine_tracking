@@ -864,7 +864,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _meds.addAll((jsonDecode(raw) as List)
           .map((e) => Medicine.fromJson(e as Map<String, dynamic>)));
       _taken.addAll(prefs.getStringList(_takenKey) ?? []);
-      _nextId = prefs.getInt(_nextIdKey) ?? 1;
+      final savedNextId = prefs.getInt(_nextIdKey) ?? 1;
+
+      final maxExistingId = _meds.isEmpty
+          ? 0
+          : _meds.map((m) => m.id).reduce((a, b) => a > b ? a : b);
+
+      _nextId = savedNextId > maxExistingId
+          ? savedNextId
+          : maxExistingId + 1;
     } else {
       await NotificationService.instance.cancelAll();
     }
@@ -888,8 +896,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> _rescheduleAll() async {
     await NotificationService.instance.cancelAll();
+
     for (final m in _meds.where((m) => m.enabled)) {
-      await NotificationService.instance.scheduleMedicine(m);
+      try {
+        await NotificationService.instance.scheduleMedicine(m);
+
+        debugPrint(
+          'NOTIFICATION SCHEDULED: ${m.name} | ID: ${m.id} | TIMES: ${m.times}',
+        );
+      } catch (e, stackTrace) {
+        debugPrint(
+          'NOTIFICATION ERROR: ${m.name} | ID: ${m.id} | ERROR: $e',
+        );
+        debugPrintStack(stackTrace: stackTrace);
+      }
     }
   }
 
@@ -1029,6 +1049,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
     setState(() => _meds.add(m));
     await NotificationService.instance.scheduleMedicine(m);
+    final pending =
+    await NotificationService.instance._plugin.pendingNotificationRequests();
+
+    debugPrint('TOPLAM BEKLEYEN BİLDİRİM: ${pending.length}');
+
+    for (final p in pending) {
+      debugPrint('ID: ${p.id} | TITLE: ${p.title} | BODY: ${p.body}');
+    }
     await _save();
   }
 
@@ -1071,18 +1099,37 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await _save();
   }
 
-  void _handleNotificationAction(String actionId, int medId, int minutes) async {
+  void _handleNotificationAction(
+      String actionId, int medId, int minutes) async {
     if (_loading) {
-      NotificationService.pendingActions.add((actionId, medId, minutes, 0));
+      NotificationService.pendingActions.add(
+        (actionId, medId, minutes, 0),
+      );
       return;
     }
+
     final medMatches = _meds.where((m) => m.id == medId);
     if (medMatches.isEmpty) return;
 
-    final doseKeyStr = '${dateKey(dateOnly(DateTime.now()))}|$medId|$minutes';
-    if (actionId == NotificationService.actionTaken &&
-        !_taken.contains(doseKeyStr)) {
-      await _setTaken(doseKeyStr, true);
+    final doseKeyStr =
+        '${dateKey(dateOnly(DateTime.now()))}|$medId|$minutes';
+
+    if (actionId == NotificationService.actionTaken) {
+      if (!_taken.contains(doseKeyStr)) {
+        await _setTaken(doseKeyStr, true);
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _tab = 0;
+        _today = dateOnly(DateTime.now());
+        _pageIndex = _center;
+      });
+
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(_center);
+      }
     }
   }
 
