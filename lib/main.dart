@@ -566,7 +566,7 @@ class NotificationService {
       AndroidNotificationAction(
         actionTaken,
         s.take,
-        showsUserInterface: true,
+        showsUserInterface: false,
       )
     ];
 
@@ -742,8 +742,24 @@ class NotificationService {
 }
 
 @pragma('vm:entry-point')
-void backgroundNotificationResponseHandler(NotificationResponse response) {
-  // Arka plan işlemleri burada yönetilebilir.
+Future<void> backgroundNotificationResponseHandler(
+    NotificationResponse response) async {
+  if (response.actionId != NotificationService.actionTaken) return;
+
+  final parts = (response.payload ?? '').split('|');
+  if (parts.length < 3) return;
+  final medId = int.tryParse(parts[0]);
+  final minutes = int.tryParse(parts[1]);
+  if (medId == null || minutes == null) return;
+
+  final key = '${dateKey(dateOnly(DateTime.now()))}|$medId|$minutes';
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.reload();
+  final taken = prefs.getStringList('taken_v2') ?? <String>[];
+  if (!taken.contains(key)) {
+    taken.add(key);
+    await prefs.setStringList('taken_v2', taken);
+  }
 }
 
 // ───────────────────────── App ─────────────────────────
@@ -844,9 +860,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  Future<void> _reloadTaken() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    if (!mounted) return;
+    setState(() {
+      _taken
+        ..clear()
+        ..addAll(prefs.getStringList(_takenKey) ?? []);
+    });
+  }
+  
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed || _loading) return;
+    if (state != AppLifecycleState.resumed || _loading) _reloadTaken();
     final now = dateOnly(DateTime.now());
     if (now != _today) {
       setState(() => _today = now);
