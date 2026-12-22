@@ -193,6 +193,21 @@ class AppStrings {
     }
   }
 
+  String get deleteMedicine {
+    switch (_lang) {
+      case 'tr': return 'İlacı sil';
+      case 'es': return 'Eliminar medicamento';
+      case 'de': return 'Medikament löschen';
+      case 'fr': return 'Supprimer le médicament';
+      case 'it': return 'Elimina farmaco';
+      case 'ru': return 'Удалить лекарство';
+      case 'zh': return '删除药物';
+      case 'ja': return '薬を削除';
+      case 'ar': return 'حذف الدواء';
+      default: return 'Delete medicine';
+    }
+  }
+
   String get deleteConfirmation {
     switch (_lang) {
       case 'tr': return 'Bu ilacı silmek istediğinize emin misiniz?';
@@ -240,15 +255,15 @@ class AppStrings {
 
   String get noMedicine {
     switch (_lang) {
-      case 'tr': return 'Henüz kayıtlı ilaç yok.';
-      case 'es': return 'No hay medicamentos añadidos.';
-      case 'de': return 'Keine Medikamente hinzugefügt.';
-      case 'fr': return 'Aucun médicament ajouté.';
-      case 'it': return 'Nessun farmaco aggiunto.';
-      case 'ru': return 'Лекарства не добавлены.';
-      case 'zh': return '尚未添加药物。';
-      case 'ja': return '薬が追加されていません。';
-      case 'ar': return 'لم تتم إضافة أدوية بعد.';
+      case 'tr': return 'Henüz ilaç eklemediniz.';
+      case 'es': return 'Aún no has añadido medicamentos.';
+      case 'de': return 'Du hast noch keine Medikamente hinzugefügt.';
+      case 'fr': return 'Vous n’avez pas encore ajouté de médicament.';
+      case 'it': return 'Non hai ancora aggiunto farmaci.';
+      case 'ru': return 'Вы ещё не добавили лекарства.';
+      case 'zh': return '您还没有添加药物。';
+      case 'ja': return 'まだ薬を追加していません。';
+      case 'ar': return 'لم تقم بإضافة أي دواء بعد.';
       default: return 'No medicines added yet.';
     }
   }
@@ -358,66 +373,6 @@ String get settings {
     }
   }
 
-  String get stockCount {
-    switch (_lang) {
-      case 'tr': return 'Kalan Hap / Doz Miktarı';
-      case 'es': return 'Cantidad de pastillas restantes';
-      case 'de': return 'Verbleibende Tabletten / Dosis';
-      case 'fr': return 'Quantité de pilules restantes';
-      case 'it': return 'Quantità di pillole rimanenti';
-      case 'ru': return 'Остаток таблеток / доз';
-      case 'zh': return '剩余药片/剂量';
-      case 'ja': return '残りの錠剤/用量';
-      case 'ar': return 'الكمية المتبقية من الحبوب';
-      default: return 'Remaining Stock';
-    }
-  }
-
-  String get treatmentDuration {
-    switch (_lang) {
-      case 'tr': return 'Tedavi Süresi (Ay)';
-      case 'es': return 'Duración del tratamiento (Meses)';
-      case 'de': return 'Behandlungsdauer (Monate)';
-      case 'fr': return 'Durée du traitement (Mois)';
-      case 'it': return 'Durata del trattamento (Mesi)';
-      case 'ru': return 'Длительность лечения (месяцев)';
-      case 'zh': return '治疗周期（个月）';
-      case 'ja': return '治療期間（月）';
-      case 'ar': return 'مدة العلاج (بالشهور)';
-      default: return 'Treatment Duration (Months)';
-    }
-  }
-
-  String get stockWarningTitle {
-    switch (_lang) {
-      case 'tr': return 'İlaç Bitmek Üzere! ⚠️';
-      case 'es': return '¡Medicamento agotándose! ⚠️';
-      case 'de': return 'Medikament geht zur Neige! ⚠️';
-      case 'fr': return 'Médicament bientôt épuisé ! ⚠️';
-      case 'it': return 'Farmaco in esaurimento! ⚠️';
-      case 'ru': return 'Лекарство заканчивается! ⚠️';
-      case 'zh': return '药物快用完了！⚠️';
-      case 'ja': return '薬が残り少なくなっています！ ⚠️';
-      case 'ar': return 'الدواء على وشك النفاد! ⚠️';
-      default: return 'Medicine Running Low! ⚠️';
-    }
-  }
-
-  String stockWarningBody(String name) {
-    switch (_lang) {
-      case 'tr': return '$name ilacınızın süresi veya stoğu bitmek üzere.';
-      case 'es': return 'Su medicamento $name se está agotando.';
-      case 'de': return 'Ihr Medikament $name geht zur Neige.';
-      case 'fr': return 'Votre médicament $name est presque épuisé.';
-      case 'it': return 'Il tuo farmaco $name sta per finire.';
-      case 'ru': return 'Ваше лекарство $name заканчивается.';
-      case 'zh': return '您的药物 $name 快用完了。';
-      case 'ja': return '薬「$name」の残り少なくなっています。';
-      case 'ar': return 'دواؤك $name على وشك النفاد.';
-      default: return 'Your medicine $name is running out.';
-    }
-  }
-
   String get snooze15 {
     switch (_lang) {
       case 'tr': return '15 Dk Ertele';
@@ -480,37 +435,37 @@ String get settings {
 
   String get doseHint {
     switch (_lang) {
-      case 'tr': return 'Bir seferde içilecek miktar (örn: 1 hap, 5ml)';
-      case 'es': return 'Cantidad a tomar por vez (ej: 1 pastilla, 5ml)';
-      case 'de': return 'Menge pro Einnahme (z.B. 1 Pille, 5ml)';
-      case 'fr': return 'Quantité à prendre par prise (ex: 1 pilule, 5ml)';
-      case 'it': return 'Quantità da assumere a dose (es: 1 pillola, 5ml)';
-      case 'ru': return 'Количество за один прием (например: 1 табл, 5мл)';
-      case 'zh': return '每次服用量 (例如: 1片, 5ml)';
-      case 'ja': return '1回あたりの服用量 (例: 1錠, 5ml)';
-      case 'ar': return 'الكمية في المرة الواحدة (مثال: حبة واحدة، 5 مل)';
-      default: return 'Amount to take at a time (e.g., 1 pill, 5ml)';
+      case 'tr': return 'Doz miktarı (isteğe bağlı)';
+      case 'es': return 'Cantidad de dosis (opcional)';
+      case 'de': return 'Dosis (optional)';
+      case 'fr': return 'Quantité de dose (facultatif)';
+      case 'it': return 'Quantità della dose (facoltativa)';
+      case 'ru': return 'Количество дозы (необязательно)';
+      case 'zh': return '剂量（选填）';
+      case 'ja': return '服用量（任意）';
+      case 'ar': return 'كمية الجرعة (اختياري)';
+      default: return 'Dose amount (optional)';
     }
   }
 
   String get repeatEvery {
     switch (_lang) {
-      case 'tr': return '... saat ara ile';
-      case 'es': return 'Cada ... horas';
-      case 'de': return 'Alle ... Stunden';
-      case 'fr': return 'Toutes les ... heures';
-      case 'it': return 'Ogni ... ore';
-      case 'ru': return 'Каждые ... ч.';
-      case 'zh': return '每隔 ... 小时';
-      case 'ja': return '... 時間おき';
-      case 'ar': return 'كل ... ساعات';
-      default: return 'Every ... hours';
+      case 'tr': return 'Saat aralığıyla tekrarla';
+      case 'es': return 'Repetir por intervalo de horas';
+      case 'de': return 'In Stundenabständen wiederholen';
+      case 'fr': return 'Répéter à intervalle d’heures';
+      case 'it': return 'Ripeti a intervalli di ore';
+      case 'ru': return 'Повторять через заданное число часов';
+      case 'zh': return '按小时间隔重复';
+      case 'ja': return '時間間隔で繰り返す';
+      case 'ar': return 'التكرار بفاصل ساعات';
+      default: return 'Repeat at hourly intervals';
     }
   }
 
   String firstDose(String time) {
     switch (_lang) {
-      case 'tr': return 'İlk Doz: $time';
+      case 'tr': return 'İlk saat: $time';
       case 'es': return 'Primera Dosis: $time';
       case 'de': return 'Erste Dosis: $time';
       case 'fr': return 'Première Dose : $time';
@@ -570,30 +525,30 @@ String get settings {
 
   String get addReminderTime {
     switch (_lang) {
-      case 'tr': return 'Hatırlatma saati ekle';
-      case 'es': return 'Añadir hora de recordatorio';
-      case 'de': return 'Erinnerungszeit hinzufügen';
-      case 'fr': return 'Ajouter une heure de rappel';
-      case 'it': return 'Aggiungi orario promemoria';
-      case 'ru': return 'Добавить время напоминания';
-      case 'zh': return '添加提醒时间';
-      case 'ja': return 'リマインダー時刻を追加';
-      case 'ar': return 'إضافة وقت التذكير';
+      case 'tr': return 'Saat';
+      case 'es': return 'Hora';
+      case 'de': return 'Uhrzeit';
+      case 'fr': return 'Heure';
+      case 'it': return 'Orario';
+      case 'ru': return 'Время';
+      case 'zh': return '时间';
+      case 'ja': return '時刻';
+      case 'ar': return 'الوقت';
       default: return 'Add reminder time';
     }
   }
 
   String get addTime {
     switch (_lang) {
-      case 'tr': return 'İlaç saati ekle';
-      case 'es': return 'Añadir hora de medicación';
-      case 'de': return 'Medikamenteneinnahmezeit hinzufügen';
-      case 'fr': return "Ajouter l'heure de prise des médicaments";
-      case 'it': return 'Aggiungi orario di assunzione dei farmaci';
-      case 'ru': return 'Добавить время приема лекарства';
-      case 'zh': return '增加服藥時間';
-      case 'ja': return '服薬時間を追加する';
-      case 'ar': return 'أضف وقت تناول الدواء';
+      case 'tr': return 'Saat ekle';
+      case 'es': return 'Añadir hora';
+      case 'de': return 'Uhrzeit hinzufügen';
+      case 'fr': return 'Ajouter une heure';
+      case 'it': return 'Aggiungi orario';
+      case 'ru': return 'Добавить время';
+      case 'zh': return '添加时间';
+      case 'ja': return '時刻を追加';
+      case 'ar': return 'إضافة وقت';
       default: return 'Add medication time';
     }
   }
@@ -615,9 +570,9 @@ String get settings {
 
   String get addAtLeastOne {
     switch (_lang) {
-      case 'tr': return 'En az bir zaman ekleyin';
-      case 'es': return 'Añada al menos una hora';
-      case 'de': return 'Fügen Sie mindestens eine Zeit hinzu';
+      case 'tr': return 'En az bir saat ekleyin';
+      case 'es': return 'Añade al menos una hora';
+      case 'de': return 'Fügen Sie mindestens eine Uhrzeit hinzu';
       case 'fr': return 'Ajoutez au moins une heure';
       case 'it': return 'Aggiungi almeno un orario';
       case 'ru': return 'Добавьте хотя бы одно время';
@@ -753,49 +708,94 @@ String get settings {
 
   String get mealAny {
     switch (_lang) {
-      case 'tr': return 'Aç veya tok';
-      case 'es': return 'En ayunas o con comida';
-      case 'de': return 'Nüchtern oder satt';
-      case 'fr': return 'Avec ou sans repas';
-      case 'it': return 'A stomaco vuoto o pieno';
-      case 'ru': return 'Независимо от еды';
-      case 'zh': return '空腹或饱腹均可';
-      case 'ja': return '空腹・食後どちらでも';
-      case 'ar': return 'على معدة فارغة أو ممتلئة';
-      default: return 'With or without food';
+      case 'tr': return 'Fark etmez';
+      case 'es': return 'Da igual';
+      case 'de': return 'Egal';
+      case 'fr': return 'Peu importe';
+      case 'it': return 'Indifferente';
+      case 'ru': return 'Не важно';
+      case 'zh': return '无所谓';
+      case 'ja': return 'どちらでも';
+      case 'ar': return 'لا يهم';
+      default: return 'Doesn\'t matter';
     }
   }
 
   String mealLabel(int m) =>
       m == 1 ? mealEmpty : (m == 2 ? mealFull : mealAny);
 
-  String get stockLabel {
+  String get doseExample {
     switch (_lang) {
-      case 'tr': return 'Kalan hap sayısı (isteğe bağlı)';
-      case 'es': return 'Pastillas restantes (opcional)';
-      case 'de': return 'Verbleibende Tabletten (optional)';
-      case 'fr': return 'Comprimés restants (facultatif)';
-      case 'it': return 'Pillole rimanenti (facoltativo)';
-      case 'ru': return 'Осталось таблеток (необязательно)';
-      case 'zh': return '剩余药量（可选）';
-      case 'ja': return '残りの錠数（任意）';
-      case 'ar': return 'الحبوب المتبقية (اختياري)';
-      default: return 'Pills left (optional)';
+      case 'tr': return 'örn: 1 hap, 5 ml';
+      case 'es': return 'p. ej.: 1 pastilla, 5 ml';
+      case 'de': return 'z. B. 1 Tablette, 5 ml';
+      case 'fr': return 'ex. : 1 comprimé, 5 ml';
+      case 'it': return 'es.: 1 compressa, 5 ml';
+      case 'ru': return 'напр.: 1 таблетка, 5 мл';
+      case 'zh': return '例如：1 片，5 毫升';
+      case 'ja': return '例：1錠、5ml';
+      case 'ar': return 'مثال: حبة واحدة، 5 مل';
+      default: return 'e.g. 1 pill, 5 ml';
     }
   }
 
-  String get stockHelp {
+  String get addFirstDose {
     switch (_lang) {
-      case 'tr': return 'Doz işaretledikçe düşer, bitmeden önce hatırlatırız';
-      case 'es': return 'Disminuye al marcar dosis; te avisamos antes de que se acaben';
-      case 'de': return 'Sinkt beim Abhaken von Dosen; wir erinnern vor dem Ende';
-      case 'fr': return 'Diminue quand vous cochez les prises ; nous vous prévenons avant la fin';
-      case 'it': return 'Diminuisce quando segni le dosi; ti avvisiamo prima che finiscano';
-      case 'ru': return 'Уменьшается при отметке приёма; напомним до того, как закончатся';
-      case 'zh': return '标记服药后自动减少，药快用完前会提醒你';
-      case 'ja': return '服用を記録すると減ります。なくなる前にお知らせします';
-      case 'ar': return 'تنقص عند تسجيل الجرعات، وسنذكّرك قبل أن تنفد';
-      default: return 'Decreases as you mark doses; we remind you before it runs out';
+      case 'tr': return 'İlk saati seç';
+      case 'es': return 'Añadir hora de la primera dosis';
+      case 'de': return 'Zeit der ersten Dosis hinzufügen';
+      case 'fr': return 'Ajouter l’heure de la première dose';
+      case 'it': return 'Aggiungi orario della prima dose';
+      case 'ru': return 'Добавить время первой дозы';
+      case 'zh': return '添加首次服药时间';
+      case 'ja': return '最初の服用時刻を追加';
+      case 'ar': return 'إضافة وقت الجرعة الأولى';
+      default: return 'Add first dose time';
+    }
+  }
+
+  String get addFirstDoseError {
+    switch (_lang) {
+      case 'tr': return 'İlk saati seçin';
+      case 'es': return 'Añada la hora de la primera dosis';
+      case 'de': return 'Bitte die Zeit der ersten Dosis hinzufügen';
+      case 'fr': return 'Ajoutez l’heure de la première dose';
+      case 'it': return 'Aggiungi l’orario della prima dose';
+      case 'ru': return 'Добавьте время первой дозы';
+      case 'zh': return '请添加首次服药时间';
+      case 'ja': return '最初の服用時刻を追加してください';
+      case 'ar': return 'أضف وقت الجرعة الأولى';
+      default: return 'Add the first dose time';
+    }
+  }
+
+  String get manualTimesUnused {
+    switch (_lang) {
+      case 'tr': return 'Saat aralığı seçiliyken elle eklenen saatler kullanılmaz';
+      case 'es': return 'Las horas añadidas manualmente no se usan con el intervalo de horas';
+      case 'de': return 'Manuell hinzugefügte Zeiten werden beim Stundenintervall nicht verwendet';
+      case 'fr': return 'Les heures ajoutées manuellement ne sont pas utilisées avec l’intervalle d’heures';
+      case 'it': return 'Gli orari aggiunti manualmente non vengono usati con l’intervallo di ore';
+      case 'ru': return 'Время, добавленное вручную, не используется при повторе по часам';
+      case 'zh': return '启用小时间隔时不使用手动添加的时间';
+      case 'ja': return '時間間隔を使う場合、手動で追加した時刻は使われません';
+      case 'ar': return 'لا تُستخدم الأوقات المضافة يدويًا عند تفعيل الفاصل بالساعات';
+      default: return 'Manually added times are not used while the hourly interval is on';
+    }
+  }
+
+  String get intervalDaysShort {
+    switch (_lang) {
+      case 'tr': return 'Kaç günde bir?';
+      case 'es': return '¿Cada cuántos días?';
+      case 'de': return 'Alle wie viele Tage?';
+      case 'fr': return 'Tous les combien de jours ?';
+      case 'it': return 'Ogni quanti giorni?';
+      case 'ru': return 'Раз в сколько дней?';
+      case 'zh': return '每隔几天？';
+      case 'ja': return '何日ごと？';
+      case 'ar': return 'كل كم يوم؟';
+      default: return 'Every how many days?';
     }
   }
 
@@ -856,36 +856,6 @@ String get settings {
       case 'ja': return '$n日ごと';
       case 'ar': return 'كل $n أيام';
       default: return 'Every $n days';
-    }
-  }
-
-  String stockLeft(int n) {
-    switch (_lang) {
-      case 'tr': return 'Kalan: $n hap';
-      case 'es': return 'Quedan: $n pastillas';
-      case 'de': return 'Übrig: $n Tabletten';
-      case 'fr': return 'Restant : $n comprimés';
-      case 'it': return 'Rimaste: $n pillole';
-      case 'ru': return 'Осталось: $n шт.';
-      case 'zh': return '剩余：$n 片';
-      case 'ja': return '残り：$n錠';
-      case 'ar': return 'المتبقي: $n حبة';
-      default: return 'Left: $n pills';
-    }
-  }
-
-  String stockLow(String name, int n) {
-    switch (_lang) {
-      case 'tr': return '$name: $n hap kaldı, bitmek üzere';
-      case 'es': return '$name: quedan solo $n pastillas';
-      case 'de': return '$name: nur noch $n Tabletten';
-      case 'fr': return '$name : plus que $n comprimés';
-      case 'it': return '$name: restano solo $n pillole';
-      case 'ru': return '$name: осталось всего $n шт.';
-      case 'zh': return '$name：仅剩 $n 片';
-      case 'ja': return '$name：残り$n錠です';
-      case 'ar': return '$name: تبقّى $n حبة فقط';
-      default: return '$name: only $n pills left';
     }
   }
 
@@ -963,16 +933,16 @@ String get settings {
 
   String get disclaimerBody {
     switch (_lang) {
-      case 'tr': return 'Bu uygulama yalnızca ilaçlarınızı hatırlamanıza yardımcı olur. Tıbbi tavsiye, teşhis veya tedavi sunmaz. Her zaman doktorunuzun veya eczacınızın talimatlarına uyun. Cihaz ayarları nedeniyle hatırlatmalar gecikebilir veya gelmeyebilir; bu nedenle kritik ilaçlarınız için yalnızca bu uygulamaya güvenmeyin. Tüm verileriniz yalnızca cihazınızda saklanır.';
-      case 'es': return 'Esta aplicación solo te ayuda a recordar tus medicamentos. No ofrece asesoramiento médico, diagnóstico ni tratamiento. Sigue siempre las indicaciones de tu médico o farmacéutico. Los recordatorios pueden retrasarse o no llegar por la configuración del dispositivo, por lo que no dependas únicamente de esta aplicación para medicamentos críticos. Todos tus datos se guardan solo en tu dispositivo.';
-      case 'de': return 'Diese App hilft dir nur dabei, an deine Medikamente zu denken. Sie bietet keine medizinische Beratung, Diagnose oder Behandlung. Befolge immer die Anweisungen deines Arztes oder Apothekers. Erinnerungen können durch Geräteeinstellungen verspätet oder gar nicht erscheinen. Verlasse dich bei wichtigen Medikamenten daher nicht allein auf diese App. Alle Daten werden nur auf deinem Gerät gespeichert.';
-      case 'fr': return 'Cette application vous aide uniquement à penser à vos médicaments. Elle ne fournit ni conseil médical, ni diagnostic, ni traitement. Suivez toujours les instructions de votre médecin ou de votre pharmacien. Les rappels peuvent être retardés ou manqués selon les paramètres de l’appareil ; ne vous fiez donc pas uniquement à cette application pour les médicaments essentiels. Toutes vos données sont stockées uniquement sur votre appareil.';
-      case 'it': return 'Questa app ti aiuta solo a ricordare i tuoi farmaci. Non fornisce consigli medici, diagnosi o trattamenti. Segui sempre le indicazioni del tuo medico o farmacista. I promemoria possono essere ritardati o non arrivare a causa delle impostazioni del dispositivo, quindi non affidarti solo a questa app per i farmaci essenziali. Tutti i tuoi dati sono salvati solo sul tuo dispositivo.';
-      case 'ru': return 'Это приложение лишь помогает не забывать о приёме лекарств. Оно не даёт медицинских советов, не ставит диагноз и не назначает лечение. Всегда следуйте указаниям врача или фармацевта. Из-за настроек устройства напоминания могут приходить с задержкой или не приходить, поэтому не полагайтесь только на это приложение при приёме важных лекарств. Все ваши данные хранятся только на вашем устройстве.';
-      case 'zh': return '本应用仅用于帮助您记得服药，不提供医疗建议、诊断或治疗。请始终遵循医生或药剂师的指导。由于设备设置，提醒可能延迟或无法送达，因此对于重要药物，请不要只依赖本应用。您的所有数据仅保存在您的设备上。';
-      case 'ja': return 'このアプリは服薬を思い出すためのサポートのみを行い、医療上のアドバイス、診断、治療は提供しません。必ず医師や薬剤師の指示に従ってください。端末の設定によっては通知が遅れたり届かなかったりすることがあるため、重要な薬についてはこのアプリだけに頼らないでください。すべてのデータは端末内にのみ保存されます。';
-      case 'ar': return 'يساعدك هذا التطبيق فقط على تذكّر أدويتك، ولا يقدّم نصيحة طبية أو تشخيصًا أو علاجًا. اتبع دائمًا تعليمات طبيبك أو الصيدلي. قد تتأخر التذكيرات أو لا تصل بسبب إعدادات الجهاز، لذا لا تعتمد على هذا التطبيق وحده للأدوية الحرجة. يتم حفظ جميع بياناتك على جهازك فقط.';
-      default: return 'This app only helps you remember your medicines. It does not provide medical advice, diagnosis or treatment. Always follow your doctor’s or pharmacist’s instructions. Reminders may be delayed or missed because of device settings, so do not rely on this app alone for critical medication. All your data is stored only on your device.';
+      case 'tr': return 'Bu uygulama ilaçlarınızı hatırlatmaya yardımcı olur; tıbbi tavsiye veya tedavi sunmaz. Doktorunuzun talimatlarına uyun; bildirimler gecikebilir veya gelmeyebilir ve verileriniz yalnızca cihazınızda saklanır.';
+      case 'es': return 'Esta aplicación te ayuda a recordar tus medicamentos, pero no ofrece asesoramiento médico ni tratamiento. Sigue las indicaciones de tu profesional sanitario; los recordatorios pueden retrasarse o no llegar y tus datos solo se guardan en este dispositivo.';
+      case 'de': return 'Diese App erinnert dich an deine Medikamente, bietet aber keine medizinische Beratung oder Behandlung. Befolge die Anweisungen medizinischer Fachkräfte; Erinnerungen können verspätet oder gar nicht erscheinen und deine Daten bleiben auf diesem Gerät.';
+      case 'fr': return 'Cette application vous aide à vous souvenir de vos médicaments, mais ne fournit aucun conseil médical ni traitement. Suivez les instructions de votre professionnel de santé ; les rappels peuvent être retardés ou ne pas arriver et vos données restent sur cet appareil.';
+      case 'it': return 'Questa app ti aiuta a ricordare i farmaci, ma non offre consigli medici né trattamenti. Segui le indicazioni del personale sanitario; i promemoria possono arrivare in ritardo o non arrivare e i dati restano su questo dispositivo.';
+      case 'ru': return 'Это приложение помогает не забывать о лекарствах, но не даёт медицинских советов и не назначает лечение. Следуйте указаниям врача; напоминания могут задерживаться или не приходить, а данные хранятся только на этом устройстве.';
+      case 'zh': return '本应用帮助您记得服药，但不提供医疗建议或治疗。请遵循医护人员的指导；提醒可能延迟或无法送达，您的数据仅保存在此设备上。';
+      case 'ja': return 'このアプリは服薬を思い出すためのもので、医療上の助言や治療は提供しません。医療従事者の指示に従ってください。通知が遅れたり届かなかったりする場合があり、データはこの端末内にのみ保存されます。';
+      case 'ar': return 'يساعدك هذا التطبيق على تذكّر أدويتك، لكنه لا يقدم نصائح طبية أو علاجًا. اتبع تعليمات مقدم الرعاية الصحية؛ فقد تتأخر التذكيرات أو لا تصل، وتُحفظ بياناتك على هذا الجهاز فقط.';
+      default: return 'This app helps you remember your medicines, but it does not provide medical advice or treatment. Follow your healthcare professional’s instructions; reminders may be delayed or missed, and your data is stored only on this device.';
     }
   }
 
@@ -1200,6 +1170,220 @@ String get settings {
       default: return 'Ad privacy settings';
     }
   }
+
+
+  // ───── Kullanım kolaylığı / sadeleştirilmiş ekran metinleri ─────
+
+  String get scheduleType {
+    switch (_lang) {
+      case 'tr': return 'Hatırlatma düzeni';
+      case 'es': return 'Tipo de recordatorio';
+      case 'de': return 'Erinnerungsart';
+      case 'fr': return 'Type de rappel';
+      case 'it': return 'Tipo di promemoria';
+      case 'ru': return 'Тип напоминания';
+      case 'zh': return '提醒方式';
+      case 'ja': return 'リマインダーの種類';
+      case 'ar': return 'نوع التذكير';
+      default: return 'Reminder schedule';
+    }
+  }
+
+  String get specificTimes {
+    switch (_lang) {
+      case 'tr': return 'Belirli saatlerde';
+      case 'es': return 'A horas concretas';
+      case 'de': return 'Zu festen Uhrzeiten';
+      case 'fr': return 'À des heures précises';
+      case 'it': return 'A orari specifici';
+      case 'ru': return 'В определённое время';
+      case 'zh': return '指定时间';
+      case 'ja': return '決まった時刻';
+      case 'ar': return 'في أوقات محددة';
+      default: return 'At specific times';
+    }
+  }
+
+  String get hourlyInterval {
+    switch (_lang) {
+      case 'tr': return 'Her X saatte bir';
+      case 'es': return 'Cada X horas';
+      case 'de': return 'Alle X Stunden';
+      case 'fr': return 'Toutes les X heures';
+      case 'it': return 'Ogni X ore';
+      case 'ru': return 'Каждые X часов';
+      case 'zh': return '每隔 X 小时';
+      case 'ja': return 'X時間ごと';
+      case 'ar': return 'كل X ساعات';
+      default: return 'Every X hours';
+    }
+  }
+
+  String get moreOptions {
+    switch (_lang) {
+      case 'tr': return 'Daha fazla seçenek';
+      case 'es': return 'Más opciones';
+      case 'de': return 'Weitere Optionen';
+      case 'fr': return 'Plus d’options';
+      case 'it': return 'Altre opzioni';
+      case 'ru': return 'Дополнительные параметры';
+      case 'zh': return '更多选项';
+      case 'ja': return 'その他の設定';
+      case 'ar': return 'المزيد من الخيارات';
+      default: return 'More options';
+    }
+  }
+
+  String get addFirstMedicine {
+    switch (_lang) {
+      case 'tr': return 'İlk ilacı ekle';
+      case 'es': return 'Añadir el primer medicamento';
+      case 'de': return 'Erstes Medikament hinzufügen';
+      case 'fr': return 'Ajouter le premier médicament';
+      case 'it': return 'Aggiungi il primo farmaco';
+      case 'ru': return 'Добавить первое лекарство';
+      case 'zh': return '添加第一种药物';
+      case 'ja': return '最初の薬を追加';
+      case 'ar': return 'أضف الدواء الأول';
+      default: return 'Add your first medicine';
+    }
+  }
+
+  String get reminderOn {
+    switch (_lang) {
+      case 'tr': return 'Hatırlatma açık';
+      case 'es': return 'Recordatorio activado';
+      case 'de': return 'Erinnerung an';
+      case 'fr': return 'Rappel activé';
+      case 'it': return 'Promemoria attivo';
+      case 'ru': return 'Напоминание включено';
+      case 'zh': return '提醒已开启';
+      case 'ja': return '通知オン';
+      case 'ar': return 'التذكير مفعّل';
+      default: return 'Reminder on';
+    }
+  }
+
+  String get reminderOff {
+    switch (_lang) {
+      case 'tr': return 'Hatırlatma kapalı';
+      case 'es': return 'Recordatorio desactivado';
+      case 'de': return 'Erinnerung aus';
+      case 'fr': return 'Rappel désactivé';
+      case 'it': return 'Promemoria disattivato';
+      case 'ru': return 'Напоминание выключено';
+      case 'zh': return '提醒已关闭';
+      case 'ja': return '通知オフ';
+      case 'ar': return 'التذكير متوقف';
+      default: return 'Reminder off';
+    }
+  }
+
+  String get notYetTime {
+    switch (_lang) {
+      case 'tr': return 'Henüz vakti gelmedi';
+      case 'es': return 'Aún no es la hora';
+      case 'de': return 'Die Zeit ist noch nicht gekommen';
+      case 'fr': return 'Ce n’est pas encore l’heure';
+      case 'it': return 'Non è ancora il momento';
+      case 'ru': return 'Время ещё не наступило';
+      case 'zh': return '时间还未到';
+      case 'ja': return 'まだ時間になっていません';
+      case 'ar': return 'لم يحن الوقت بعد';
+      default: return 'Not time yet';
+    }
+  }
+
+  String get about {
+    switch (_lang) {
+      case 'tr': return 'Hakkında';
+      case 'es': return 'Acerca de';
+      case 'de': return 'Über';
+      case 'fr': return 'À propos';
+      case 'it': return 'Informazioni';
+      case 'ru': return 'О приложении';
+      case 'zh': return '关于';
+      case 'ja': return 'アプリについて';
+      case 'ar': return 'حول التطبيق';
+      default: return 'About';
+    }
+  }
+
+  String get endReminderTitle {
+    switch (_lang) {
+      case 'tr': return 'Tedavi bitişi yaklaşıyor';
+      case 'es': return 'El tratamiento está por terminar';
+      case 'de': return 'Die Behandlung endet bald';
+      case 'fr': return 'La fin du traitement approche';
+      case 'it': return 'Il trattamento sta per terminare';
+      case 'ru': return 'Скоро окончание курса';
+      case 'zh': return '疗程即将结束';
+      case 'ja': return '治療終了日が近づいています';
+      case 'ar': return 'اقترب موعد انتهاء العلاج';
+      default: return 'Treatment is ending soon';
+    }
+  }
+
+  String firstReminderToday(String time) {
+    switch (_lang) {
+      case 'tr': return 'Eklendi. İlk hatırlatma bugün $time.';
+      case 'es': return 'Añadido. Primer recordatorio hoy a las $time.';
+      case 'de': return 'Hinzugefügt. Erste Erinnerung heute um $time.';
+      case 'fr': return 'Ajouté. Premier rappel aujourd’hui à $time.';
+      case 'it': return 'Aggiunto. Primo promemoria oggi alle $time.';
+      case 'ru': return 'Добавлено. Первое напоминание сегодня в $time.';
+      case 'zh': return '已添加。今天 $time 首次提醒。';
+      case 'ja': return '追加しました。最初の通知は今日 $time です。';
+      case 'ar': return 'تمت الإضافة. أول تذكير اليوم الساعة $time.';
+      default: return 'Added. First reminder today at $time.';
+    }
+  }
+
+  String firstReminderTomorrow(String time) {
+    switch (_lang) {
+      case 'tr': return 'Eklendi. İlk hatırlatma yarın $time.';
+      case 'es': return 'Añadido. Primer recordatorio mañana a las $time.';
+      case 'de': return 'Hinzugefügt. Erste Erinnerung morgen um $time.';
+      case 'fr': return 'Ajouté. Premier rappel demain à $time.';
+      case 'it': return 'Aggiunto. Primo promemoria domani alle $time.';
+      case 'ru': return 'Добавлено. Первое напоминание завтра в $time.';
+      case 'zh': return '已添加。明天 $time 首次提醒。';
+      case 'ja': return '追加しました。最初の通知は明日 $time です。';
+      case 'ar': return 'تمت الإضافة. أول تذكير غدًا الساعة $time.';
+      default: return 'Added. First reminder tomorrow at $time.';
+    }
+  }
+
+  String firstReminderOn(String date, String time) {
+    switch (_lang) {
+      case 'tr': return 'Eklendi. İlk hatırlatma $date $time.';
+      case 'es': return 'Añadido. Primer recordatorio: $date a las $time.';
+      case 'de': return 'Hinzugefügt. Erste Erinnerung: $date um $time.';
+      case 'fr': return 'Ajouté. Premier rappel : $date à $time.';
+      case 'it': return 'Aggiunto. Primo promemoria: $date alle $time.';
+      case 'ru': return 'Добавлено. Первое напоминание: $date в $time.';
+      case 'zh': return '已添加。首次提醒：$date $time。';
+      case 'ja': return '追加しました。最初の通知：$date $time。';
+      case 'ar': return 'تمت الإضافة. أول تذكير: $date الساعة $time.';
+      default: return 'Added. First reminder: $date at $time.';
+    }
+  }
+
+  String get noUpcomingReminder {
+    switch (_lang) {
+      case 'tr': return 'İlaç eklendi ancak seçilen tarihlerde yaklaşan bir hatırlatma yok.';
+      case 'es': return 'Medicamento añadido, pero no hay próximos recordatorios en las fechas seleccionadas.';
+      case 'de': return 'Medikament hinzugefügt, aber für die ausgewählten Tage gibt es keine bevorstehende Erinnerung.';
+      case 'fr': return 'Médicament ajouté, mais aucun rappel à venir aux dates choisies.';
+      case 'it': return 'Farmaco aggiunto, ma non ci sono promemoria imminenti nelle date selezionate.';
+      case 'ru': return 'Лекарство добавлено, но на выбранные даты ближайших напоминаний нет.';
+      case 'zh': return '药物已添加，但所选日期没有即将到来的提醒。';
+      case 'ja': return '薬を追加しましたが、選択した日付に今後の通知はありません。';
+      case 'ar': return 'تمت إضافة الدواء، ولكن لا توجد تذكيرات قادمة في التواريخ المحددة.';
+      default: return 'Medicine added, but there are no upcoming reminders on the selected dates.';
+    }
+  }
+
 
   static AppStrings of(BuildContext context) {
     final locale = Localizations.localeOf(context);

@@ -52,10 +52,12 @@ class Medicine {
   List<int> times; 
   bool enabled;
   final String startDate; 
-  int? stockCount; // Kalan toplam hap sayısı
+  int? stockCount; // Eski sürümlerden gelen veri; şu an kullanılmıyor.
   String? endDate; // yyyy-MM-dd, null = süresiz
   int meal; // 0: aç veya tok, 1: aç, 2: tok
   int intervalDays;
+  int? repeatEveryHours;
+  int? firstDoseMinutes;
 
   Medicine({
     required this.id,
@@ -68,6 +70,8 @@ class Medicine {
     this.endDate,
     this.intervalDays = 1,
     this.meal = 0,
+    this.repeatEveryHours,
+    this.firstDoseMinutes,
   });
 
   Map<String, dynamic> toJson() => {
@@ -81,15 +85,11 @@ class Medicine {
         'endDate': endDate,
         'intervalDays': intervalDays,
         'meal': meal,
+        'repeatEveryHours': repeatEveryHours,
+        'firstDoseMinutes': firstDoseMinutes,
       };
 
   DateTime? get endDay => endDate == null ? null : DateTime.parse(endDate!);
-
-  /// Kalan hap, bu kadar dozun altına düşünce "bitmek üzere" sayılır (3 doz günü).
-  int get lowStockThreshold => times.length * 3;
-
-  bool get isStockLow =>
-      stockCount != null && times.isNotEmpty && stockCount! <= lowStockThreshold;
 
   /// Bu ilaç [day] gününde alınmalı mı? (başlangıç tarihinden itibaren N günde bir)
   bool isDueOn(DateTime day) {
@@ -123,6 +123,8 @@ class Medicine {
         endDate: j['endDate'] ?? _legacyEndDate(j),
         intervalDays: j['intervalDays'] ?? 1,
         meal: j['meal'] ?? 0,
+        repeatEveryHours: j['repeatEveryHours'],
+        firstDoseMinutes: j['firstDoseMinutes'],
       );
 }
 
@@ -137,13 +139,12 @@ class Dose {
 class IntervalDaysPicker extends StatefulWidget {
   final int value;
   final ValueChanged<int> onChanged;
-  final bool enabled;
+
 
   const IntervalDaysPicker({
     super.key,
     required this.value,
     required this.onChanged,
-    this.enabled = true,
   });
 
   @override
@@ -162,32 +163,36 @@ class _IntervalDaysPickerState extends State<IntervalDaysPicker> {
     super.dispose();
   }
 
-  int get _parsed => (int.tryParse(_controller.text) ?? 1).clamp(1, 365).toInt();
+  int get _parsed =>
+      (int.tryParse(_controller.text) ?? 1).clamp(1, 365).toInt();
 
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
-    final custom = widget.enabled && _custom;
+    final custom = _custom;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         DropdownButtonFormField<bool>(
           value: custom,
-          isExpanded: true, // Metin uzunsa alta kaymasını veya sığmasını sağlar
+          isExpanded: true,
           decoration: InputDecoration(
             labelText: s.intervalDaysLabel,
-            labelStyle: const TextStyle(fontSize: 13), // Almanca uzunluklar için yazı boyutunu biraz küçültebiliriz
+            
           ),
           items: [
-            DropdownMenuItem(value: false, child: Text(s.everyDay, overflow: TextOverflow.ellipsis)),
-            DropdownMenuItem(value: true, child: Text(s.customInterval, overflow: TextOverflow.ellipsis)),
+            DropdownMenuItem(
+                value: false,
+                child: Text(s.everyDay, overflow: TextOverflow.ellipsis)),
+            DropdownMenuItem(
+                value: true,
+                child: Text(s.customInterval, overflow: TextOverflow.ellipsis)),
           ],
-          onChanged: widget.enabled
-            ? (val) {
-                setState(() => _custom = val ?? false);
-                widget.onChanged(_custom ? _parsed : 1);
-              }
-            : null,
+          onChanged: (val) {
+            FocusManager.instance.primaryFocus?.unfocus();
+            setState(() => _custom = val ?? false);
+            widget.onChanged(_custom ? _parsed : 1);
+          },
         ),
         if (custom) ...[
           const SizedBox(height: 12),
@@ -196,10 +201,215 @@ class _IntervalDaysPickerState extends State<IntervalDaysPicker> {
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             decoration: InputDecoration(
-              labelText: s.intervalDaysLabel,
-              labelStyle: const TextStyle(fontSize: 13),
+              labelText: s.intervalDaysShort,
+              
             ),
             onChanged: (_) => widget.onChanged(_parsed),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class ReminderTimesField extends StatefulWidget {
+  final List<int> initialTimes;
+  final int? initialIntervalHours;
+  final int? initialFirstDoseMinutes;
+
+  /// Saat aralığı modu değiştiğinde parent'a haber verir.
+  final ValueChanged<bool>? onIntervalModeChanged;
+
+  const ReminderTimesField({
+    super.key,
+    this.initialTimes = const [],
+    this.initialIntervalHours,
+    this.initialFirstDoseMinutes,
+    this.onIntervalModeChanged,
+  });
+
+  @override
+  State<ReminderTimesField> createState() => ReminderTimesFieldState();
+}
+
+class ReminderTimesFieldState extends State<ReminderTimesField> {
+  static const _maxTimes = 24;
+
+  late final List<int> _manual = List<int>.of(widget.initialTimes)..sort();
+  late bool _useInterval = widget.initialIntervalHours != null;
+  late TimeOfDay? _firstDose = widget.initialFirstDoseMinutes == null
+      ? null
+      : TimeOfDay(
+          hour: widget.initialFirstDoseMinutes! ~/ 60,
+          minute: widget.initialFirstDoseMinutes! % 60,
+        );
+  late int _intervalHours = widget.initialIntervalHours ?? 8;
+  bool _error = false;
+
+  bool get useInterval => _useInterval;
+  int? get repeatEveryHours => _useInterval ? _intervalHours : null;
+  int? get firstDoseMinutes => _useInterval && _firstDose != null
+      ? _firstDose!.hour * 60 + _firstDose!.minute
+      : null;
+
+  /// Gece yarısını aşarsa başa sarar: 20:00 + 8 saat → 04:00, 12:00, 20:00
+  List<int> _intervalTimes() {
+    final first = _firstDose;
+    if (first == null) return const [];
+    final start = first.hour * 60 + first.minute;
+    final count = 24 ~/ _intervalHours;
+    return <int>{
+      for (var i = 0; i < count; i++)
+        (start + i * _intervalHours * 60) % (24 * 60),
+    }.toList()
+      ..sort();
+  }
+
+  /// Geçerliyse saat listesini döndürür. Geçersizse hatayı gösterir, null döner.
+  List<int>? validate() {
+    final times = _useInterval ? _intervalTimes() : List<int>.of(_manual);
+    if (times.isEmpty) {
+      setState(() => _error = true);
+      return null;
+    }
+    return times;
+  }
+
+  String _label(int minutes) =>
+      '${(minutes ~/ 60).toString().padLeft(2, '0')}:'
+      '${(minutes % 60).toString().padLeft(2, '0')}';
+
+  Future<void> _addManualTime() async {
+    if (_manual.length >= _maxTimes) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final t = await showTimePicker(
+      context: context,
+      initialTime: const TimeOfDay(hour: 9, minute: 0),
+    );
+    if (t == null) return;
+    final minutes = t.hour * 60 + t.minute;
+    if (_manual.contains(minutes)) return;
+    setState(() {
+      _manual.add(minutes);
+      _manual.sort();
+      _error = false;
+    });
+  }
+
+  Future<void> _pickFirstDose() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final t = await showTimePicker(
+      context: context,
+      initialTime: _firstDose ?? const TimeOfDay(hour: 8, minute: 0),
+    );
+    if (t != null) {
+      setState(() {
+        _firstDose = t;
+        _error = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final small = Theme.of(context).textTheme.bodySmall;
+    final errorColor = Theme.of(context).colorScheme.error;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(s.scheduleType, style: const TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ChoiceChip(
+              label: Text(s.specificTimes),
+              selected: !_useInterval,
+              onSelected: (_) {
+                FocusManager.instance.primaryFocus?.unfocus();
+                setState(() { _useInterval = false; _error = false; });
+                widget.onIntervalModeChanged?.call(false);
+              },
+            ),
+            ChoiceChip(
+              label: Text(s.hourlyInterval),
+              selected: _useInterval,
+              onSelected: (_) {
+                FocusManager.instance.primaryFocus?.unfocus();
+                setState(() { _useInterval = true; _error = false; });
+                widget.onIntervalModeChanged?.call(true);
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (!_useInterval) ...[
+          Text(s.addReminderTime, style: const TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final t in _manual)
+                InputChip(
+                  label: Text(_label(t)),
+                  onDeleted: () => setState(() { _manual.remove(t); _error = false; }),
+                ),
+              ActionChip(
+                avatar: const Icon(Icons.add, size: 18),
+                label: Text(s.addTime),
+                onPressed: _addManualTime,
+              ),
+            ],
+          ),
+        ],
+
+        if (_useInterval) ...[
+          OutlinedButton.icon(
+            icon: const Icon(Icons.access_time),
+            label: Text(
+              _firstDose == null
+                  ? s.addFirstDose
+                  : s.firstDose(_firstDose!.format(context)),
+            ),
+            onPressed: _pickFirstDose,
+          ),
+          Row(
+            children: [
+              Text(s.every),
+              DropdownButton<int>(
+                value: _intervalHours,
+                items: [
+                  for (var h = 1; h < 24; h++)
+                    if (24 % h == 0)
+                      DropdownMenuItem(value: h, child: Text('$h')),
+                ],
+                onChanged: (v) => setState(() => _intervalHours = v!),
+              ),
+              Text(s.hoursSuffix),
+            ],
+          ),
+          if (_firstDose != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              s.reminders(_intervalTimes().map(_label).join(', ')),
+              style: small,
+            ),
+          ],
+          if (_manual.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(s.manualTimesUnused, style: small),
+          ],
+        ],
+
+        if (_error) ...[
+          const SizedBox(height: 4),
+          Text(
+            _useInterval ? s.addFirstDoseError : s.addAtLeastOne,
+            style: TextStyle(color: errorColor),
           ),
         ],
       ],
@@ -288,10 +498,24 @@ class TreatmentEndPicker extends StatelessWidget {
   }
 }
 
+
+class MedicineDialogResult {
+  final Medicine? medicine;
+  final bool deleted;
+
+  const MedicineDialogResult.saved(Medicine value)
+      : medicine = value,
+        deleted = false;
+  const MedicineDialogResult.delete()
+      : medicine = null,
+        deleted = true;
+}
+
 class MedicineDialog extends StatefulWidget {
   final Medicine? existingMedicine;
+  final int? newId;
 
-  const MedicineDialog({super.key, this.existingMedicine});
+  const MedicineDialog({super.key, this.existingMedicine, this.newId});
 
   @override
   State<MedicineDialog> createState() => _MedicineDialogState();
@@ -300,12 +524,15 @@ class MedicineDialog extends StatefulWidget {
 class _MedicineDialogState extends State<MedicineDialog> {
   late final TextEditingController _nameController;
   late final TextEditingController _doseController;
-  late final TextEditingController _stockController;
+  final _timesKey = GlobalKey<ReminderTimesFieldState>();
 
   late int _intervalDays;
   String? _endDate;
   late int _meal;
-  late List<int> _times;
+  bool _useInterval = false;
+  bool _nameError = false;
+  late bool _moreOptionsExpanded;
+  String? _footerError;
 
   @override
   void initState() {
@@ -313,134 +540,164 @@ class _MedicineDialogState extends State<MedicineDialog> {
     final m = widget.existingMedicine;
     _nameController = TextEditingController(text: m?.name ?? '');
     _doseController = TextEditingController(text: m?.dose ?? '');
-    _stockController = TextEditingController(text: m?.stockCount?.toString() ?? '');
     _endDate = m?.endDate;
     _meal = m?.meal ?? 0;
     _intervalDays = m?.intervalDays ?? 1;
-    _times = m != null ? List<int>.from(m.times) : [8 * 60];
-  }
-
-  void _pickTime() async {
-    final TimeOfDay? picked = await showTimePicker(
-      context: context,
-      initialTime: const TimeOfDay(hour: 8, minute: 0),
-    );
-    if (picked != null) {
-      final minutes = picked.hour * 60 + picked.minute;
-      if (!_times.contains(minutes)) {
-        setState(() {
-          _times.add(minutes);
-          _times.sort();
-        });
-      }
-    }
+    _useInterval = m?.repeatEveryHours != null;
+    _moreOptionsExpanded = m != null &&
+        (m.dose.isNotEmpty || m.endDate != null);
   }
 
   @override
-  Widget build(BuildContext context) {
-    final s = AppStrings.of(context);
-    final isEditing = widget.existingMedicine != null;
+  void dispose() {
+    _nameController.dispose();
+    _doseController.dispose();
+    super.dispose();
+  }
 
-    return AlertDialog(
-      title: Text(isEditing ? s.editMedicine : s.newMedicine),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _nameController,
-              decoration: InputDecoration(labelText: s.medicineName),
-            ),
-            TextField(
-              controller: _doseController,
-              decoration: InputDecoration(labelText: s.doseHint),
-            ),
-            TextField(
-              controller: _stockController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: InputDecoration(
-                labelText: s.stockLabel,
-                helperText: s.stockHelp,
-                helperMaxLines: 2,
+  void _save() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final s = AppStrings.of(context);
+
+    final nameBad = _nameController.text.trim().isEmpty;
+    final times = _timesKey.currentState?.validate();
+
+    if (nameBad || times == null) {
+      final useInterval = _timesKey.currentState?.useInterval ?? false;
+      setState(() {
+        _nameError = nameBad;
+        _footerError = [
+          if (nameBad) s.enterName,
+          if (times == null) useInterval ? s.addFirstDoseError : s.addAtLeastOne,
+        ].join('\n');
+      });
+      return;
+    }
+
+    final existing = widget.existingMedicine;
+    final updated = Medicine(
+      id: existing?.id ?? widget.newId ?? DateTime.now().millisecondsSinceEpoch,
+      name: _nameController.text.trim(),
+      dose: _doseController.text.trim(),
+      times: times,
+      startDate: existing?.startDate ?? dateKey(dateOnly(DateTime.now())),
+      // Eski stok bilgisi şimdilik kullanılmıyor; geriye uyumluluk için korunur.
+      stockCount: existing?.stockCount,
+      endDate: _endDate,
+      meal: _meal,
+      intervalDays: _useInterval ? 1 : _intervalDays,
+      repeatEveryHours: _timesKey.currentState?.repeatEveryHours,
+      firstDoseMinutes: _timesKey.currentState?.firstDoseMinutes,
+      enabled: true,
+    );
+    Navigator.pop(context, MedicineDialogResult.saved(updated));
+  }
+
+  @override
+Widget build(BuildContext context) {
+  final errorColor = Theme.of(context).colorScheme.error;
+  final s = AppStrings.of(context);
+  final isEditing = widget.existingMedicine != null;
+
+  return AlertDialog(
+    title: Text(isEditing ? s.editMedicine : s.newMedicine),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Flexible(
+          child: Listener(
+            // Kullanıcı düzeltmeye başlayınca (herhangi bir dokunuşta) mesaj kalkar.
+            onPointerDown: (_) {
+              if (_footerError != null) setState(() => _footerError = null);
+            },
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: _nameController,
+                    textCapitalization: TextCapitalization.sentences,
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(
+                      labelText: '${s.medicineName} *',
+                      // Yazı footer'da, burada sadece kırmızı çizgi
+                      errorText: _nameError ? '' : null,
+                    ),
+                    onChanged: (_) {
+                      if (_nameError) setState(() => _nameError = false);
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  ReminderTimesField(
+                    key: _timesKey,
+                    initialTimes: widget.existingMedicine?.times ?? const [],
+                    initialIntervalHours: widget.existingMedicine?.repeatEveryHours,
+                    initialFirstDoseMinutes: widget.existingMedicine?.firstDoseMinutes,
+                    onIntervalModeChanged: (v) => setState(() => _useInterval = v),
+                  ),
+                  if (!_useInterval) ...[
+                    const SizedBox(height: 16),
+                    IntervalDaysPicker(
+                      value: _intervalDays,
+                      onChanged: (v) => _intervalDays = v,
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  MealPicker(value: _meal, onChanged: (v) => setState(() => _meal = v)),
+                  const SizedBox(height: 8),
+                  Theme(
+                    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                    child: ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      initiallyExpanded: _moreOptionsExpanded,
+                      title: Text(s.moreOptions, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      children: [
+                        TextField(
+                          controller: _doseController,
+                          textInputAction: TextInputAction.done,
+                          decoration: InputDecoration(
+                            labelText: s.doseHint,
+                            hintText: s.doseExample,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TreatmentEndPicker(
+                          value: _endDate,
+                          onChanged: (v) => setState(() => _endDate = v),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 8),
-            TreatmentEndPicker(
-              value: _endDate,
-              onChanged: (v) => setState(() => _endDate = v),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(s.addReminderTime),
-                    ElevatedButton(
-                      onPressed: _pickTime,
-                      style: ElevatedButton.styleFrom(
-                    
-                        shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12), // Hafif yuvarlatılmış köşeler
-                        ),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1), // İç boşluk
-                      ),
-                      child: const Icon(Icons.add_alarm),
-                )
-              ],
-            ),
-            Wrap(
-              spacing: 8.0,
-              children: _times.map((t) {
-                return Chip(
-                  label: Text(timeLabel(t)),
-                  onDeleted: () {
-                    setState(() {
-                      _times.remove(t);
-                    });
-                  },
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 8),
-            IntervalDaysPicker(
-              value: _intervalDays,
-              onChanged: (v) => _intervalDays = v,
-            ),
-            const SizedBox(height: 12),
-            MealPicker(
-              value: _meal,
-              onChanged: (v) => setState(() => _meal = v),
-            ),
-          ],
+          ),
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(s.cancel),
-        ),
-        ElevatedButton(
-          onPressed: () {
-            if (_nameController.text.trim().isEmpty) return;
-            final updatedMedicine = Medicine(
-              id: widget.existingMedicine?.id ?? DateTime.now().millisecondsSinceEpoch,
-              name: _nameController.text.trim(),
-              dose: _doseController.text.trim(),
-              times: _times,
-              startDate: widget.existingMedicine?.startDate ?? DateTime.now().toIso8601String(),
-              stockCount: int.tryParse(_stockController.text),
-              endDate: _endDate,
-              meal: _meal,
-              intervalDays: _intervalDays,
-              enabled: widget.existingMedicine?.enabled ?? true,
-            );
-            Navigator.pop(context, updatedMedicine);
-          },
-          child: Text(isEditing ? s.update : s.save),
-        ),
+        if (_footerError != null) ...[
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.error_outline, size: 18, color: errorColor),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(_footerError!, style: TextStyle(color: errorColor)),
+              ),
+            ],
+          ),
+        ],
       ],
-    );
-  }
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: Text(s.cancel)),
+      FilledButton(onPressed: _save, child: Text(isEditing ? s.update : s.save)),
+    ],
+  );
+}
 }
 
 // ───────────────────── Notification service ─────────────────────
@@ -453,15 +710,21 @@ class NotificationService {
 
   static const actionTaken = 'action_taken';
 
-  static void Function(String actionId, int medId, int minutes, int occurrence)? onNotificationAction;
-  static final List<(String, int, int, int)> pendingActions = [];
+  static void Function(String actionId, int medId, int minutes, int occurrence, String? scheduledDate)? onNotificationAction;
+  static final List<(String, int, int, int, String?)> pendingActions = [];
 
-  static void _dispatch(String actionId, int medId, int minutes, int occ) {
+  static void _dispatch(
+    String actionId,
+    int medId,
+    int minutes,
+    int occ,
+    String? scheduledDate,
+  ) {
     final cb = onNotificationAction;
     if (cb != null) {
-      cb(actionId, medId, minutes, occ);
+      cb(actionId, medId, minutes, occ, scheduledDate);
     } else {
-      pendingActions.add((actionId, medId, minutes, occ));
+      pendingActions.add((actionId, medId, minutes, occ, scheduledDate));
     }
   }
 
@@ -512,10 +775,11 @@ class NotificationService {
     final medId = int.tryParse(parts[0]) ?? 0;
     final minutes = int.tryParse(parts[1]) ?? 0;
     final occurrence = int.tryParse(parts[2]) ?? 0;
+    final scheduledDate = parts.length >= 4 && parts[3].isNotEmpty ? parts[3] : null;
     final actionId = response.actionId;
 
     if (actionId != null) {
-      _dispatch(actionId, medId, minutes, occurrence);
+      _dispatch(actionId, medId, minutes, occurrence, scheduledDate);
     }
   }
 
@@ -597,8 +861,9 @@ class NotificationService {
 
     await scheduleReminders(m);
 
-    final oneOffs = m.intervalDays > 1 ||
-        (end != null && daysBetween(today, end) <= _intervalOccurrences);
+    // Bitiş tarihi olan ilaçlarda süresiz günlük tekrar kullanma.
+    // Uygulama her açıldığında/öne geldiğinde sonraki 10 doz günü yenilenir.
+    final oneOffs = m.intervalDays > 1 || end != null;
 
     if (!oneOffs) {
       for (var i = 0; i < m.times.length; i++) {
@@ -629,7 +894,7 @@ class NotificationService {
           body: body,
           when: when,
           details: _details(m.id, m.times[i], o),
-          payload: '${m.id}|${m.times[i]}|$o',
+          payload: '${m.id}|${m.times[i]}|$o|${dateKey(days[o])}',
         );
       }
     }
@@ -637,14 +902,21 @@ class NotificationService {
 
   Future<void> scheduleReminders(Medicine m) async {
     final s = _strings;
-    final stockId = m.id * _idBlock + 9000;
     final endId = m.id * _idBlock + 9001;
-    await _plugin.cancel(stockId);
     await _plugin.cancel(endId);
 
     final now = tz.TZDateTime.now(tz.local);
     final today = DateTime(now.year, now.month, now.day);
     final end = m.endDay;
+    if (end == null) return;
+
+    var when = _at(DateTime(end.year, end.month, end.day - 2), 9 * 60);
+    if (!when.isAfter(now)) {
+      final tomorrowMorning = _at(DateTime(today.year, today.month, today.day + 1), 9 * 60);
+      when = tomorrowMorning;
+    }
+    if (daysBetween(end, DateTime(when.year, when.month, when.day)) > 0) return;
+
     final details = NotificationDetails(
       android: AndroidNotificationDetails(
         'medicine_channel',
@@ -655,53 +927,18 @@ class NotificationService {
       ),
       iOS: const DarwinNotificationDetails(),
     );
-
-    tz.TZDateTime nextMorning() {
-      final w = _at(today, 9 * 60);
-      return w.isAfter(now)
-          ? w
-          : _at(DateTime(today.year, today.month, today.day + 1), 9 * 60);
-    }
-
-    bool afterEnd(tz.TZDateTime d) =>
-        end != null && daysBetween(end, DateTime(d.year, d.month, d.day)) > 0;
-
-    final stock = m.stockCount;
-    if (stock != null && m.times.isNotEmpty) {
-      var when = nextMorning();
-      final surplus = stock - m.lowStockThreshold;
-      if (surplus > 0) {
-        final needed = (surplus + m.times.length - 1) ~/ m.times.length;
-        final day = m.nextDueDays(today, needed).last;
-        final planned = _at(day, 9 * 60);
-        when = planned.isAfter(now) ? planned : nextMorning();
-      }
-      if (!afterEnd(when)) {
-        await _schedule(
-          id: stockId,
-          title: s.stockWarningTitle,
-          body: s.stockWarningBody(m.name),
-          when: when,
-          details: details,
-          payload: '${m.id}|0|0',
-        );
-      }
-    }
-
-    if (end != null) {
-      var when = _at(DateTime(end.year, end.month, end.day - 2), 9 * 60);
-      if (!when.isAfter(now)) when = nextMorning();
-      if (!afterEnd(when)) {
-        await _schedule(
-          id: endId,
-          title: s.stockWarningTitle,
-          body: s.stockWarningBody(m.name),
-          when: when,
-          details: details,
-          payload: '${m.id}|0|0',
-        );
-      }
-    }
+    final daysUntilEnd = daysBetween(
+      DateTime(when.year, when.month, when.day),
+      end,
+    );
+    await _schedule(
+      id: endId,
+      title: s.endReminderTitle,
+      body: daysUntilEnd <= 0 ? s.endsToday(m.name) : s.endsIn(m.name, daysUntilEnd),
+      when: when,
+      details: details,
+      payload: '${m.id}|0|0',
+    );
   }
 
   Future<void> cancelMedicine(Medicine m) async {
@@ -752,7 +989,10 @@ Future<void> backgroundNotificationResponseHandler(
   final minutes = int.tryParse(parts[1]);
   if (medId == null || minutes == null) return;
 
-  final key = '${dateKey(dateOnly(DateTime.now()))}|$medId|$minutes';
+  final scheduledDate = parts.length >= 4 && parts[3].isNotEmpty
+      ? parts[3]
+      : dateKey(dateOnly(DateTime.now()));
+  final key = '$scheduledDate|$medId|$minutes';
   final prefs = await SharedPreferences.getInstance();
   await prefs.reload();
   final taken = prefs.getStringList('taken_v2') ?? <String>[];
@@ -790,6 +1030,15 @@ class MedicineApp extends StatelessWidget {
             useMaterial3: true,
           ),
           locale: currentLocale,
+          localeResolutionCallback: (deviceLocale, supportedLocales) {
+            if (deviceLocale == null) return const Locale('en');
+            for (final supported in supportedLocales) {
+              if (supported.languageCode == deviceLocale.languageCode) {
+                return supported;
+              }
+            }
+            return const Locale('en');
+          },
           localizationsDelegates: const [
             GlobalMaterialLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
@@ -846,8 +1095,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     NotificationService.instance.requestPermission();
     
-    NotificationService.onNotificationAction = (actionId, medId, minutes, occurrence) {
-      _handleNotificationAction(actionId, medId, minutes);
+    NotificationService.onNotificationAction =
+        (actionId, medId, minutes, occurrence, scheduledDate) {
+      _handleNotificationAction(actionId, medId, minutes, scheduledDate);
     };
 
     _load();
@@ -870,26 +1120,42 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ..addAll(prefs.getStringList(_takenKey) ?? []);
     });
   }
-  
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed || _loading) _reloadTaken();
+    if (state != AppLifecycleState.resumed || _loading) return;
+    _reloadTaken();
     final now = dateOnly(DateTime.now());
     if (now != _today) {
       setState(() => _today = now);
       if (_pageController.hasClients) _pageController.jumpToPage(_center);
-    } else {
-      setState(() {}); 
+    } else if (mounted) {
+      setState(() {});
     }
+    // Uygulama yeniden öne geldiğinde sınırlı ileri tarihli bildirimleri yenile.
     _rescheduleAll();
   }
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
+    final savedLocale = prefs.getString('app_locale_v1');
+    const supportedLanguageCodes = {'tr', 'en', 'de', 'es', 'fr', 'it', 'ru', 'zh', 'ja', 'ar'};
+    if (savedLocale != null && supportedLanguageCodes.contains(savedLocale)) {
+      appLocaleNotifier.value = Locale(savedLocale);
+    }
     final raw = prefs.getString(_medsKey);
     if (raw != null) {
-      _meds.addAll((jsonDecode(raw) as List)
-          .map((e) => Medicine.fromJson(e as Map<String, dynamic>)));
+      try {
+        final decoded = jsonDecode(raw) as List;
+        _meds.addAll(decoded.map((e) => Medicine.fromJson(e as Map<String, dynamic>)));
+        // Hatırlatma anahtarı kaldırıldı: kayıtlı tüm ilaçlar etkin kabul edilir.
+        for (final medicine in _meds) {
+          medicine.enabled = true;
+        }
+      } catch (e, stackTrace) {
+        debugPrint('MEDICINE DATA LOAD ERROR: $e');
+        debugPrintStack(stackTrace: stackTrace);
+      }
       _taken.addAll(prefs.getStringList(_takenKey) ?? []);
       final savedNextId = prefs.getInt(_nextIdKey) ?? 1;
 
@@ -903,11 +1169,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     } else {
       await NotificationService.instance.cancelAll();
     }
+    // Hatırlatma anahtarı kaldırıldığı için eski kayıtların etkin durumu da güncellenir.
+    await _save();
     setState(() => _loading = false);
     final queued = List.of(NotificationService.pendingActions);
     NotificationService.pendingActions.clear();
     for (final a in queued) {
-      _handleNotificationAction(a.$1, a.$2, a.$3);
+      _handleNotificationAction(a.$1, a.$2, a.$3, a.$5);
     }
     _rescheduleAll();
     _maybeShowDisclaimer();
@@ -924,7 +1192,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _rescheduleAll() async {
     await NotificationService.instance.cancelAll();
 
-    for (final m in _meds.where((m) => m.enabled)) {
+    for (final m in _meds) {
       try {
         await NotificationService.instance.scheduleMedicine(m);
 
@@ -1051,51 +1319,60 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  DateTime? _nextReminderFor(Medicine medicine) {
+    final now = DateTime.now();
+    final today = dateOnly(now);
+    final maxDays = medicine.intervalDays > 1 ? medicine.intervalDays + 1 : 2;
+    final sortedTimes = List<int>.of(medicine.times)..sort();
+    for (var offset = 0; offset <= maxDays; offset++) {
+      final day = DateTime(today.year, today.month, today.day + offset);
+      if (!medicine.isDueOn(day)) continue;
+      for (final minutes in sortedTimes) {
+        final candidate = DateTime(day.year, day.month, day.day, minutes ~/ 60, minutes % 60);
+        if (candidate.isAfter(now)) return candidate;
+      }
+    }
+    return null;
+  }
+
   Future<void> _addMedicine() async {
     if (!PremiumService.instance.isPremium.value &&
         _meds.length >= PremiumService.freeMedicineLimit) {
       await _showPaywall();
       return;
     }
-    final draft = await showDialog<_MedicineDraft>(
+    final result = await showDialog<MedicineDialogResult>(
       context: context,
-      builder: (_) => const _AddDialog(),
+      builder: (_) => MedicineDialog(newId: _nextId),
     );
-    if (draft == null) return;
+    final medicine = result?.medicine;
+    if (medicine == null) return;
 
-    final m = Medicine(
-      id: _nextId++,
-      name: draft.name,
-      dose: draft.dose,
-      times: draft.times,
-      intervalDays: draft.intervalDays,
-      stockCount: draft.stockCount,
-      endDate: draft.endDate,
-      meal: draft.meal,
-      startDate: dateKey(dateOnly(DateTime.now())),
-    );
-    setState(() => _meds.add(m));
-    await NotificationService.instance.scheduleMedicine(m);
-    final pending =
-    await NotificationService.instance._plugin.pendingNotificationRequests();
-
-    debugPrint('TOPLAM BEKLEYEN BİLDİRİM: ${pending.length}');
-
-    for (final p in pending) {
-      debugPrint('ID: ${p.id} | TITLE: ${p.title} | BODY: ${p.body}');
-    }
+    _nextId++;
+    setState(() => _meds.add(medicine));
     await _save();
+    await NotificationService.instance.scheduleMedicine(medicine);
+
+    if (!mounted) return;
+    final next = _nextReminderFor(medicine);
+    final s = AppStrings.of(context);
+    final today = dateOnly(DateTime.now());
+    final reminderDay = next == null ? null : dateOnly(next);
+    final message = next == null
+        ? s.noUpcomingReminder
+        : reminderDay == today
+            ? s.firstReminderToday(timeLabel(next.hour * 60 + next.minute))
+            : reminderDay == today.add(const Duration(days: 1))
+                ? s.firstReminderTomorrow(timeLabel(next.hour * 60 + next.minute))
+                : s.firstReminderOn(
+                    MaterialLocalizations.of(context).formatMediumDate(next),
+                    timeLabel(next.hour * 60 + next.minute),
+                  );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<void> _toggleEnabled(Medicine m, bool value) async {
-    setState(() => m.enabled = value);
-    if (value) {
-      await NotificationService.instance.scheduleMedicine(m);
-    } else {
-      await NotificationService.instance.cancelMedicine(m);
-    }
-    await _save();
-  }
 
   Future<void> _deleteMedicine(Medicine m) async {
     setState(() {
@@ -1106,31 +1383,48 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await _save();
   }
 
-  Future<void> _setTaken(String key, bool value) async {
-    final medId = int.tryParse(key.split('|')[1]);
-    final matches = _meds.where((m) => m.id == medId);
-    final med = matches.isEmpty ? null : matches.first;
+  Future<void> _confirmDeleteMedicine(Medicine medicine) async {
+    final s = AppStrings.of(context);
 
-    var changed = false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(s.deleteMedicine),
+        content: Text(s.deleteConfirmation),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(s.cancel),
+          ),
+          FilledButton.tonal(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(s.deleteMedicine),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      await _deleteMedicine(medicine);
+    }
+  }
+
+  Future<void> _setTaken(String key, bool value) async {
     setState(() {
-      changed = value ? _taken.add(key) : _taken.remove(key);
-      if (changed && med != null && med.stockCount != null) {
-        final n = med.stockCount!;
-        med.stockCount = value ? (n > 0 ? n - 1 : 0) : n + 1;
+      if (value) {
+        _taken.add(key);
+      } else {
+        _taken.remove(key);
       }
     });
-
-    if (changed && med != null && med.enabled && med.stockCount != null) {
-      await NotificationService.instance.scheduleReminders(med);
-    }
     await _save();
   }
 
   void _handleNotificationAction(
-      String actionId, int medId, int minutes) async {
+      String actionId, int medId, int minutes, String? scheduledDate) async {
     if (_loading) {
       NotificationService.pendingActions.add(
-        (actionId, medId, minutes, 0),
+        (actionId, medId, minutes, 0, scheduledDate),
       );
       return;
     }
@@ -1138,8 +1432,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final medMatches = _meds.where((m) => m.id == medId);
     if (medMatches.isEmpty) return;
 
-    final doseKeyStr =
-        '${dateKey(dateOnly(DateTime.now()))}|$medId|$minutes';
+    final doseDate = scheduledDate ?? dateKey(dateOnly(DateTime.now()));
+    final doseKeyStr = '$doseDate|$medId|$minutes';
 
     if (actionId == NotificationService.actionTaken) {
       if (!_taken.contains(doseKeyStr)) {
@@ -1187,51 +1481,31 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _openEditDialog(BuildContext context, Medicine medicine) async {
-    final result = await showDialog<Medicine>(
+    final result = await showDialog<MedicineDialogResult>(
       context: context,
       builder: (context) => MedicineDialog(existingMedicine: medicine),
     );
     if (result == null) return;
+    if (result.deleted) {
+      await _deleteMedicine(medicine);
+      return;
+    }
+    final updated = result.medicine;
+    if (updated == null) return;
 
     await NotificationService.instance.cancelMedicine(medicine);
     setState(() {
-      final index = _meds.indexWhere((m) => m.id == result.id);
-      if (index != -1) _meds[index] = result;
+      final index = _meds.indexWhere((m) => m.id == updated.id);
+      if (index != -1) _meds[index] = updated;
     });
-    if (result.enabled) {
-      await NotificationService.instance.scheduleMedicine(result);
-    }
+    await NotificationService.instance.scheduleMedicine(updated);
     await _save();
-  }
-
-  void _completelyDeleteMedicine(BuildContext context, Medicine medicine) {
-    final s = AppStrings.of(context);
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(s.delete),
-        content: Text(s.deleteConfirmation),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(s.cancel),
-          ),
-          TextButton(
-            onPressed: () {
-              _deleteMedicine(medicine);
-              Navigator.pop(context);
-            },
-            child: Text(s.delete, style: const TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
-    );
   }
 
   List<Dose> _dosesFor(DateTime day) {
     final list = <Dose>[];
     for (final m in _meds) {
-      if (!m.enabled || !m.isDueOn(day)) continue;
+      if (!m.isDueOn(day)) continue;
       for (final t in m.times) {
         list.add(Dose(m, t));
       }
@@ -1247,7 +1521,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final s = AppStrings.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(_tab == 0 ? s.dailyDoses : s.myMedicines),
+        title: Text(_tab == 0 ? s.dailyDoses : (_tab == 1 ? s.myMedicines : s.settings)),
         actions: [
           if (_tab == 0 && _pageIndex != _center)
             TextButton.icon(
@@ -1257,26 +1531,31 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _addMedicine,
-        icon: const Icon(Icons.add),
-        label: Text(s.addMedicine),
-      ),
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const AdBanner(),
-          NavigationBar(
-            selectedIndex: _tab,
-            onDestinationSelected: (i) => setState(() => _tab = i),
-            destinations: [
-              NavigationDestination(icon: const Icon(Icons.today), label: s.navDaily),
-              NavigationDestination(
-                  icon: const Icon(Icons.medication), label: s.navMedicines),
-              NavigationDestination(icon: const Icon(Icons.settings), label: s.settings),
-            ],
-          ),
-        ],
+      floatingActionButton: _tab == 2
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: _addMedicine,
+              icon: const Icon(Icons.add),
+              label: Text(s.addMedicine),
+            ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const AdBanner(),
+            NavigationBar(
+              selectedIndex: _tab,
+              onDestinationSelected: (i) => setState(() => _tab = i),
+              destinations: [
+                NavigationDestination(icon: const Icon(Icons.today), label: s.navDaily),
+                NavigationDestination(
+                    icon: const Icon(Icons.medication), label: s.navMedicines),
+                NavigationDestination(icon: const Icon(Icons.settings), label: s.settings),
+              ],
+            ),
+          ],
+        ),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -1349,6 +1628,28 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget _buildDay(AppStrings s, DateTime day) {
     final doses = _dosesFor(day);
     if (doses.isEmpty) {
+      if (_meds.isEmpty) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.medication_outlined, size: 52),
+                const SizedBox(height: 16),
+                Text(s.noMedicine, textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: _addMedicine,
+                  icon: const Icon(Icons.add),
+                  label: Text(s.addFirstMedicine),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
       return Center(child: Text(s.noDoses));
     }
 
@@ -1391,6 +1692,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 if (d.med.dose.isNotEmpty) d.med.dose,
                 if (d.med.meal != 0) s.mealLabel(d.med.meal),
                 if (overdue) (isPast ? s.missed : s.notTakenYet),
+                if (isFuture) s.notYetTime,
               ];
 
               return CheckboxListTile(
@@ -1419,45 +1721,43 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Widget _buildMedicinesTab(AppStrings s) {
     if (_meds.isEmpty) {
-      return Center(child: Text(s.noMedicine));
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(s.noMedicine),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _addMedicine,
+              icon: const Icon(Icons.add),
+              label: Text(s.addFirstMedicine),
+            ),
+          ],
+        ),
+      );
     }
     return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 90),
+      padding: const EdgeInsets.only(bottom: 100),
       itemCount: _meds.length,
       itemBuilder: (_, i) {
         final m = _meds[i];
-        return Dismissible(
-          key: ValueKey(m.id),
-          direction: DismissDirection.endToStart,
-          background: Container(
-            color: Colors.red,
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.only(right: 20),
-            child: const Icon(Icons.delete, color: Colors.white),
+        return ListTile(
+        minVerticalPadding: 12,
+        onTap: () => _openEditDialog(context, m),
+        title: Text(
+          m.name,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        subtitle: _medicineSubtitle(m),
+        trailing: IconButton(
+          tooltip: s.deleteMedicine,
+          icon: Icon(
+            Icons.delete_outline,
+            color: Theme.of(context).colorScheme.error,
           ),
-          onDismissed: (_) => _deleteMedicine(m),
-          child: ListTile(
-            title: Text(m.name),
-            subtitle: _medicineSubtitle(m),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.edit),
-                  onPressed: () => _openEditDialog(context, m),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.delete),
-                  onPressed: () => _completelyDeleteMedicine(context, m),
-                ),
-                Switch(
-                  value: m.enabled,
-                  onChanged: (v) => _toggleEnabled(m, v),
-                ),
-              ],
-            ),
-          ),
-        );
+          onPressed: () => _confirmDeleteMedicine(m),
+        ),
+      );
       },
     );
   }
@@ -1475,7 +1775,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (m.intervalDays > 1) s.everyNDays(m.intervalDays),
       if (m.meal != 0) s.mealLabel(m.meal),
     ];
-    final stockText = m.stockCount == null ? null : s.stockLeft(m.stockCount!);
     final endText = end == null
         ? null
         : (ended ? s.endedLabel : s.endsOn(loc.formatMediumDate(end)));
@@ -1486,11 +1785,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (m.dose.isNotEmpty) Text(m.dose),
         Text(m.times.map(timeLabel).join(', ')),
         if (schedule.isNotEmpty) Text(schedule.join(' • ')),
-        if (stockText != null)
-          Text(stockText,
-              style: (m.isStockLow && !ended)
-                  ? TextStyle(color: errorColor)
-                  : null),
         if (endText != null)
           Text(endText,
               style: (ended || (daysLeft ?? 99) <= 3)
@@ -1503,7 +1797,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget _buildAlerts() {
     final s = AppStrings.of(context);
     final messages = <String>[];
-    for (final m in _meds.where((m) => m.enabled)) {
+    for (final m in _meds) {
       final end = m.endDay;
       final daysLeft = end == null ? null : daysBetween(_today, end);
       if (daysLeft != null && daysLeft < 0) continue;
@@ -1511,7 +1805,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         messages.add(
             daysLeft == 0 ? s.endsToday(m.name) : s.endsIn(m.name, daysLeft));
       }
-      if (m.isStockLow) messages.add(s.stockLow(m.name, m.stockCount!));
     }
     if (messages.isEmpty) return const SizedBox.shrink();
 
@@ -1539,299 +1832,76 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Widget _buildSettingsTab(AppStrings s) {
-    return ListView(
-      children: [
-        ListTile(
-          leading: const Icon(Icons.language),
-          title: Text(s.language),
-          trailing: DropdownButton<String>(
-            value: appLocaleNotifier.value?.languageCode ?? 'tr',
-            items: const [
-              DropdownMenuItem(value: 'tr', child: Text('Türkçe')),
-              DropdownMenuItem(value: 'en', child: Text('English')),
-              DropdownMenuItem(value: 'de', child: Text('Deutsch')),
-              DropdownMenuItem(value: 'es', child: Text('Español')),
-              DropdownMenuItem(value: 'fr', child: Text('Français')),
-              DropdownMenuItem(value: 'it', child: Text('Italiano')),
-              DropdownMenuItem(value: 'ru', child: Text('Русский')),
-              DropdownMenuItem(value: 'zh', child: Text('中文')),
-              DropdownMenuItem(value: 'ja', child: Text('日本語')),
-              DropdownMenuItem(value: 'ar', child: Text('العربية')),
-            ],
-            onChanged: (langCode) {
-              if (langCode != null) {
-                appLocaleNotifier.value = Locale(langCode);
-              }
-            },
-          ),
-        ),
-        ValueListenableBuilder<bool>(
-          valueListenable: PremiumService.instance.isPremium,
-          builder: (_, isPremium, __) => ListTile(
-            leading: const Icon(Icons.workspace_premium),
-            title: Text(s.premiumTitle),
-            subtitle: Text(isPremium
-                ? s.premiumActiveText
-                : s.premiumInactiveSubtitle(PremiumService.freeMedicineLimit)),
-            onTap: isPremium ? null : _showPaywall,
-          ),
-        ),
-        ListTile(
-          leading: const Icon(Icons.notifications_active_outlined),
-          title: Text(s.notifHelpTitle),
-          onTap: _showNotifHelp,
-        ),
-        ListTile(
-          leading: const Icon(Icons.health_and_safety_outlined),
-          title: Text(s.disclaimerTitle),
-          onTap: () => _showDisclaimer(),
-        ),
-        ListTile(
-          leading: const Icon(Icons.privacy_tip_outlined),
-          title: Text(s.privacyPolicy),
-          onTap: () => _openUrl(kPrivacyPolicyUrl),
-        ),
-        ValueListenableBuilder<bool>(
-          valueListenable: AdService.instance.privacyOptionsRequired,
-          builder: (_, required, __) => required
-              ? ListTile(
-                  leading: const Icon(Icons.ads_click),
-                  title: Text(s.adPrivacyOptions),
-                  onTap: AdService.instance.showPrivacyOptions,
-                )
-              : const SizedBox.shrink(),
-        ),
-        /* ElevatedButton(
-          onPressed: () async {
-            if (_meds.isNotEmpty) {
-              await NotificationService.instance.showInstantTestNotification(_meds.first);
-            }
-          },
-          child: const Text('Test Bildirimi Gönder'),
-        ), */
-      ],
-    );
-  }
-}
-
-// ───────────────────── Add medicine dialog ─────────────────────
-
-class _MedicineDraft {
-  final String name;
-  final String dose;
-  final List<int> times;
-  final int intervalDays;
-  final int? stockCount;
-  final String? endDate;
-  final int meal;
-  _MedicineDraft(this.name, this.dose, this.times, this.intervalDays,
-      {this.stockCount, this.endDate, this.meal = 0});
-}
-
-class _AddDialog extends StatefulWidget {
-  const _AddDialog();
-
-  @override
-  State<_AddDialog> createState() => _AddDialogState();
-}
-
-class _AddDialogState extends State<_AddDialog> {
-  static const _maxTimes = 24;
-
-  final _name = TextEditingController();
-  final _dose = TextEditingController();
-  final _stockController = TextEditingController();
-
-  bool _useInterval = false;
-  TimeOfDay _firstDose = const TimeOfDay(hour: 8, minute: 0);
-  int _intervalHours = 8;
-  int _intervalDays = 1;
-  String? _endDate;
-  int _meal = 0;
-  final List<int> _manualTimes = [];
-  String? _error;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _dose.dispose();
-    _stockController.dispose();
-    super.dispose();
-  }
-
-  List<int> _intervalTimes() {
-    final result = <int>[];
-    for (var t = _firstDose.hour * 60 + _firstDose.minute;
-        t < 24 * 60;
-        t += _intervalHours * 60) {
-      result.add(t);
-    }
-    return result;
-  }
-
-  Future<void> _addManualTime() async {
-    if (_manualTimes.length >= _maxTimes) return;
-    final t = await showTimePicker(
-      context: context,
-      initialTime: const TimeOfDay(hour: 9, minute: 0),
-    );
-    if (t == null) return;
-    final minutes = t.hour * 60 + t.minute;
-    if (_manualTimes.contains(minutes)) return;
-    setState(() {
-      _manualTimes.add(minutes);
-      _manualTimes.sort();
-      _error = null;
-    });
-  }
-
-  Future<void> _pickFirstDose() async {
-    final t = await showTimePicker(context: context, initialTime: _firstDose);
-    if (t != null) setState(() => _firstDose = t);
-  }
-
-  void _save() {
-    final s = AppStrings.of(context);
-    final name = _name.text.trim();
-    final times = _useInterval ? _intervalTimes() : List<int>.of(_manualTimes);
-    if (name.isEmpty) {
-      setState(() => _error = s.enterName);
-      return;
-    }
-    if (times.isEmpty) {
-      setState(() => _error = s.addAtLeastOne);
-      return;
-    }
-    Navigator.pop(
-      context,
-      _MedicineDraft(
-        name,
-        _dose.text.trim(),
-        times,
-        _useInterval ? 1 : _intervalDays,
-        stockCount: int.tryParse(_stockController.text.trim()),
-        endDate: _endDate,
-        meal: _meal,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = AppStrings.of(context);
-    return AlertDialog(
-      title: Text(s.newMedicine),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: _name,
-              decoration: InputDecoration(labelText: s.medicineName),
-              textCapitalization: TextCapitalization.sentences,
-            ),
-            TextField(
-              controller: _dose,
-              decoration: InputDecoration(labelText: s.doseHint),
-            ),
-            TextField(
-              controller: _stockController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: InputDecoration(
-                labelText: s.stockLabel,
-                helperText: s.stockHelp,
-                helperMaxLines: 2,
-              ),
-            ),
-            const SizedBox(height: 8),
-            TreatmentEndPicker(
-              value: _endDate,
-              onChanged: (v) => setState(() => _endDate = v),
-            ),
-            const SizedBox(height: 8),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(s.repeatEvery),
-              value: _useInterval,
-              onChanged: (v) => setState(() {
-                _useInterval = v ?? false;
-                _error = null;
-              }),
-            ),
-            if (_useInterval) ...[
-              OutlinedButton.icon(
-                icon: const Icon(Icons.access_time),
-                label: Text(s.firstDose(_firstDose.format(context))),
-                onPressed: _pickFirstDose,
-              ),
-              Row(
-                children: [
-                  Text(s.every),
-                  DropdownButton<int>(
-                    value: _intervalHours,
-                    items: [
-                      for (var h = 1; h < 24; h++)
-                        if (24 % h == 0)
-                          DropdownMenuItem(value: h, child: Text('$h')),
-                    ],
-                    onChanged: (v) => setState(() => _intervalHours = v!),
-                  ),
-                  Text(s.hoursSuffix),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                s.reminders(_intervalTimes().map(timeLabel).join(', ')),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ] else ...[
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final t in _manualTimes)
-                    InputChip(
-                      label: Text(timeLabel(t)),
-                      onDeleted: () => setState(() => _manualTimes.remove(t)),
-                    ),
-                  ActionChip(
-                    avatar: const Icon(Icons.add, size: 18),
-                    label: Text(s.addTime),
-                    onPressed: _addManualTime,
-                  ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 8),
-            IntervalDaysPicker(
-              enabled: !_useInterval,
-              value: _intervalDays,
-              onChanged: (v) => _intervalDays = v,
-            ),
-            const SizedBox(height: 12),
-            MealPicker(
-              value: _meal,
-              onChanged: (v) => setState(() => _meal = v),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ],
+  const supported = ['tr', 'en', 'de', 'es', 'fr', 'it', 'ru', 'zh', 'ja', 'ar'];
+  final systemLanguage = WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+  final selectedLanguage = appLocaleNotifier.value?.languageCode ??
+      (supported.contains(systemLanguage) ? systemLanguage : 'en');
+  return ListView(
+    children: [
+      ListTile(
+        leading: const Icon(Icons.language),
+        title: Text(s.language),
+        trailing: DropdownButton<String>(
+          value: selectedLanguage,
+          items: const [
+            DropdownMenuItem(value: 'tr', child: Text('Türkçe')),
+            DropdownMenuItem(value: 'en', child: Text('English')),
+            DropdownMenuItem(value: 'de', child: Text('Deutsch')),
+            DropdownMenuItem(value: 'es', child: Text('Español')),
+            DropdownMenuItem(value: 'fr', child: Text('Français')),
+            DropdownMenuItem(value: 'it', child: Text('Italiano')),
+            DropdownMenuItem(value: 'ru', child: Text('Русский')),
+            DropdownMenuItem(value: 'zh', child: Text('中文')),
+            DropdownMenuItem(value: 'ja', child: Text('日本語')),
+            DropdownMenuItem(value: 'ar', child: Text('العربية')),
           ],
+          onChanged: (langCode) async {
+            if (langCode == null) return;
+            appLocaleNotifier.value = Locale(langCode);
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setString('app_locale_v1', langCode);
+          },
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(s.cancel),
+      ValueListenableBuilder<bool>(
+        valueListenable: PremiumService.instance.isPremium,
+        builder: (_, isPremium, __) => ListTile(
+          leading: const Icon(Icons.workspace_premium),
+          title: Text(s.premiumTitle),
+          subtitle: Text(isPremium
+              ? s.premiumActiveText
+              : s.premiumInactiveSubtitle(PremiumService.freeMedicineLimit)),
+          onTap: isPremium ? null : _showPaywall,
         ),
-        FilledButton(onPressed: _save, child: Text(s.save)),
-      ],
-    );
-  }
+      ),
+      ListTile(
+        leading: const Icon(Icons.notifications_active_outlined),
+        title: Text(s.notifHelpTitle),
+        onTap: _showNotifHelp,
+      ),
+      ListTile(
+        leading: const Icon(Icons.health_and_safety_outlined),
+        title: Text(s.disclaimerTitle),
+        onTap: () => _showDisclaimer(),
+      ),
+      ListTile(
+        leading: const Icon(Icons.privacy_tip_outlined),
+        title: Text(s.privacyPolicy),
+        onTap: () => _openUrl(kPrivacyPolicyUrl),
+      ),
+      ValueListenableBuilder<bool>(
+        valueListenable: AdService.instance.privacyOptionsRequired,
+        builder: (_, required, __) => required
+            ? ListTile(
+                leading: const Icon(Icons.ads_click),
+                title: Text(s.adPrivacyOptions),
+                onTap: AdService.instance.showPrivacyOptions,
+              )
+            : const SizedBox.shrink(),
+      ),
+    ],
+  );
 }
+
+}
+
