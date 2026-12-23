@@ -240,7 +240,7 @@ class AppStrings {
 
   String get noDoses {
     switch (_lang) {
-      case 'tr': return 'Bu gün için doz bulunmuyor.';
+      case 'tr': return 'Bugün için doz bulunmuyor.';
       case 'es': return 'No hay dosis para este día.';
       case 'de': return 'Keine Dosen für diesen Tag.';
       case 'fr': return 'Aucune dose pour ce jour.';
@@ -570,16 +570,16 @@ String get settings {
 
   String get addAtLeastOne {
     switch (_lang) {
-      case 'tr': return 'En az bir saat ekleyin';
-      case 'es': return 'Añade al menos una hora';
-      case 'de': return 'Fügen Sie mindestens eine Uhrzeit hinzu';
-      case 'fr': return 'Ajoutez au moins une heure';
+      case 'tr': return 'Lütfen en az bir saat ekleyin';
+      case 'es': return 'Por favor, añade al menos una hora';
+      case 'de': return 'Bitte fügen Sie mindestens eine Uhrzeit hinzu';
+      case 'fr': return 'Veuillez ajouter au moins une heure';
       case 'it': return 'Aggiungi almeno un orario';
-      case 'ru': return 'Добавьте хотя бы одно время';
+      case 'ru': return 'Пожалуйста, добавьте хотя бы одно время';
       case 'zh': return '请至少添加一个时间';
       case 'ja': return '少なくとも1つの時間を追加してください';
-      case 'ar': return 'أضف وقتاً واحداً على الأقل';
-      default: return 'Add at least one time';
+      case 'ar': return 'يرجى إضافة وقت واحد على الأقل';
+      default: return 'Please add at least one time';
     }
   }
 
@@ -741,31 +741,31 @@ String get settings {
 
   String get addFirstDose {
     switch (_lang) {
-      case 'tr': return 'İlk saati seç';
-      case 'es': return 'Añadir hora de la primera dosis';
-      case 'de': return 'Zeit der ersten Dosis hinzufügen';
-      case 'fr': return 'Ajouter l’heure de la première dose';
-      case 'it': return 'Aggiungi orario della prima dose';
-      case 'ru': return 'Добавить время первой дозы';
-      case 'zh': return '添加首次服药时间';
-      case 'ja': return '最初の服用時刻を追加';
-      case 'ar': return 'إضافة وقت الجرعة الأولى';
-      default: return 'Add first dose time';
+      case 'tr': return 'İlk doz saatini seç';
+      case 'es': return 'Seleccionar hora de la primera dosis';
+      case 'de': return 'Zeit der ersten Dosis wählen';
+      case 'fr': return 'Choisir l’heure de la première dose';
+      case 'it': return 'Seleziona l’orario della prima dose';
+      case 'ru': return 'Выбрать время первой дозы';
+      case 'zh': return '选择首次服药时间';
+      case 'ja': return '最初の服用時刻を選択';
+      case 'ar': return 'اختيار وقت الجرعة الأولى';
+      default: return 'Select first dose time';
     }
   }
 
   String get addFirstDoseError {
     switch (_lang) {
-      case 'tr': return 'İlk saati seçin';
-      case 'es': return 'Añada la hora de la primera dosis';
-      case 'de': return 'Bitte die Zeit der ersten Dosis hinzufügen';
-      case 'fr': return 'Ajoutez l’heure de la première dose';
-      case 'it': return 'Aggiungi l’orario della prima dose';
-      case 'ru': return 'Добавьте время первой дозы';
-      case 'zh': return '请添加首次服药时间';
-      case 'ja': return '最初の服用時刻を追加してください';
-      case 'ar': return 'أضف وقت الجرعة الأولى';
-      default: return 'Add the first dose time';
+      case 'tr': return 'Lütfen ilk doz saatini seçin';
+      case 'es': return 'Por favor, seleccione la hora de la primera dosis';
+      case 'de': return 'Bitte wählen Sie die Zeit der ersten Dosis';
+      case 'fr': return 'Veuillez choisir l’heure de la première dose';
+      case 'it': return 'Seleziona l’orario della prima dose';
+      case 'ru': return 'Пожалуйста, выберите время первой дозы';
+      case 'zh': return '请选择首次服药时间';
+      case 'ja': return '最初の服用時刻を選択してください';
+      case 'ar': return 'يرجى اختيار وقت الجرعة الأولى';
+      default: return 'Please select the first dose time';
     }
   }
 
@@ -875,17 +875,18 @@ String get settings {
   }
 
   String endsIn(String name, int n) {
+    // Uyarı yalnızca bitişe 1 gün kala çıktığı için metin "yarın" diyor.
     switch (_lang) {
-      case 'tr': return '$name: tedavi $n gün içinde bitiyor';
-      case 'es': return '$name: el tratamiento termina en $n días';
-      case 'de': return '$name: Behandlung endet in $n Tagen';
-      case 'fr': return '$name : le traitement se termine dans $n jours';
-      case 'it': return '$name: la terapia termina tra $n giorni';
-      case 'ru': return '$name: курс заканчивается через $n дн.';
-      case 'zh': return '$name：疗程将在 $n 天后结束';
-      case 'ja': return '$name：治療はあと$n日で終わります';
-      case 'ar': return '$name: ينتهي العلاج خلال $n أيام';
-      default: return '$name: treatment ends in $n days';
+      case 'tr': return '$name: tedavi yarın bitiyor';
+      case 'es': return '$name: el tratamiento termina mañana';
+      case 'de': return '$name: Behandlung endet morgen';
+      case 'fr': return '$name : le traitement se termine demain';
+      case 'it': return '$name: la terapia termina domani';
+      case 'ru': return '$name: курс заканчивается завтра';
+      case 'zh': return '$name：疗程将于明天结束';
+      case 'ja': return '$name：治療は明日で終わります';
+      case 'ar': return '$name: ينتهي العلاج غداً';
+      default: return '$name: treatment ends tomorrow';
     }
   }
 

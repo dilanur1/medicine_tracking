@@ -319,7 +319,13 @@ class ReminderTimesFieldState extends State<ReminderTimesField> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(s.scheduleType, style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text(
+          '${s.scheduleType} *',
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            color: _error ? errorColor : null,
+          ),
+        ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -405,13 +411,13 @@ class ReminderTimesFieldState extends State<ReminderTimesField> {
           ],
         ],
 
-        if (_error) ...[
-          const SizedBox(height: 4),
-          Text(
-            _useInterval ? s.addFirstDoseError : s.addAtLeastOne,
-            style: TextStyle(color: errorColor),
-          ),
-        ],
+        // if (_error) ...[
+        //   const SizedBox(height: 4),
+        //   Text(
+        //     _useInterval ? s.addFirstDoseError : s.addAtLeastOne,
+        //     style: TextStyle(color: errorColor),
+        //   ),
+        // ],
       ],
     );
   }
@@ -806,17 +812,28 @@ class NotificationService {
     final android = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     await android?.requestNotificationsPermission();
-    try {
-      await android?.requestExactAlarmsPermission();
-    } catch (_) {}
     await _plugin
         .resolvePlatformSpecificImplementation<
             IOSFlutterLocalNotificationsPlugin>()
         ?.requestPermissions(alert: true, badge: true, sound: true);
   }
 
+  Future<void> requestExactAlarmOnce() async {
+    try {
+      final android = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      if (android == null) return;
+      if (await android.canScheduleExactNotifications() ?? true) return;
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool('exact_asked_v1') ?? false) return;
+      await prefs.setBool('exact_asked_v1', true);
+      await android.requestExactAlarmsPermission();
+    } catch (_) {}
+  }
+
   static const _idBlock = 10000;
   static const _intervalOccurrences = 10;
+  static const _dailyWindowDays = 21;
 
   int _notifId(Medicine m, int occurrence, int timeIndex) =>
       m.id * _idBlock + occurrence * 100 + timeIndex;
@@ -882,8 +899,8 @@ class NotificationService {
       return;
     }
 
-    final days =
-        m.nextDueDays(today, _intervalOccurrences).where(m.isDueOn).toList();
+    final window = m.intervalDays <= 1 ? _dailyWindowDays : _intervalOccurrences;
+    final days = m.nextDueDays(today, window).where(m.isDueOn).toList();  
     for (var o = 0; o < days.length; o++) {
       for (var i = 0; i < m.times.length; i++) {
         final when = _at(days[o], m.times[i]);
@@ -910,7 +927,7 @@ class NotificationService {
     final end = m.endDay;
     if (end == null) return;
 
-    var when = _at(DateTime(end.year, end.month, end.day - 2), 9 * 60);
+    var when = _at(DateTime(end.year, end.month, end.day - 1), 9 * 60);
     if (!when.isAfter(now)) {
       final tomorrowMorning = _at(DateTime(today.year, today.month, today.day + 1), 9 * 60);
       when = tomorrowMorning;
@@ -978,6 +995,16 @@ class NotificationService {
   }
 }
 
+String doseDateForAction(int minutes, String? scheduledDate) {
+  if (scheduledDate != null) return scheduledDate;
+  final now = DateTime.now();
+  final nowMinutes = now.hour * 60 + now.minute;
+  final day = minutes > nowMinutes
+      ? DateTime(now.year, now.month, now.day - 1)
+      : DateTime(now.year, now.month, now.day);
+  return dateKey(day);
+}
+
 @pragma('vm:entry-point')
 Future<void> backgroundNotificationResponseHandler(
     NotificationResponse response) async {
@@ -989,10 +1016,9 @@ Future<void> backgroundNotificationResponseHandler(
   final minutes = int.tryParse(parts[1]);
   if (medId == null || minutes == null) return;
 
-  final scheduledDate = parts.length >= 4 && parts[3].isNotEmpty
-      ? parts[3]
-      : dateKey(dateOnly(DateTime.now()));
-  final key = '$scheduledDate|$medId|$minutes';
+  final scheduledDate =
+    parts.length >= 4 && parts[3].isNotEmpty ? parts[3] : null;
+  final key = '${doseDateForAction(minutes, scheduledDate)}|$medId|$minutes';
   final prefs = await SharedPreferences.getInstance();
   await prefs.reload();
   final taken = prefs.getStringList('taken_v2') ?? <String>[];
@@ -1006,6 +1032,16 @@ Future<void> backgroundNotificationResponseHandler(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final savedLocale = prefs.getString('app_locale_v1');
+    const supportedLanguageCodes = {
+      'tr', 'en', 'de', 'es', 'fr', 'it', 'ru', 'zh', 'ja', 'ar'
+    };
+    if (savedLocale != null && supportedLanguageCodes.contains(savedLocale)) {
+      appLocaleNotifier.value = Locale(savedLocale);
+    }
+  } catch (_) {}
   await NotificationService.instance.init();
   unawaited(PremiumService.instance.init());
   unawaited(AdService.instance.init());
@@ -1074,12 +1110,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   static const _medsKey = 'medicines_v2';
   static const _takenKey = 'taken_v2';
   static const _nextIdKey = 'next_id_v2';
+  static const _dismissedAlertsKey = 'dismissed_alerts_v1';
 
   static const _center = 10000;
   static const _pageCount = _center * 2 + 1;
 
   final List<Medicine> _meds = [];
   final Set<String> _taken = {}; 
+  final Set<String> _dismissedAlerts = {};
   int _nextId = 1;
   bool _loading = true;
   int _tab = 0;
@@ -1093,7 +1131,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    NotificationService.instance.requestPermission();
     
     NotificationService.onNotificationAction =
         (actionId, medId, minutes, occurrence, scheduledDate) {
@@ -1138,11 +1175,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
-    final savedLocale = prefs.getString('app_locale_v1');
-    const supportedLanguageCodes = {'tr', 'en', 'de', 'es', 'fr', 'it', 'ru', 'zh', 'ja', 'ar'};
-    if (savedLocale != null && supportedLanguageCodes.contains(savedLocale)) {
-      appLocaleNotifier.value = Locale(savedLocale);
-    }
+    _dismissedAlerts.addAll(prefs.getStringList(_dismissedAlertsKey) ?? []);
     final raw = prefs.getString(_medsKey);
     if (raw != null) {
       try {
@@ -1178,7 +1211,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _handleNotificationAction(a.$1, a.$2, a.$3, a.$5);
     }
     _rescheduleAll();
-    _maybeShowDisclaimer();
+    await _maybeShowDisclaimer();
+    NotificationService.instance.requestPermission();
   }
 
   Future<void> _save() async {
@@ -1335,43 +1369,57 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return null;
   }
 
-  Future<void> _addMedicine() async {
-    if (!PremiumService.instance.isPremium.value &&
-        _meds.length >= PremiumService.freeMedicineLimit) {
-      await _showPaywall();
-      return;
-    }
-    final result = await showDialog<MedicineDialogResult>(
-      context: context,
-      builder: (_) => MedicineDialog(newId: _nextId),
-    );
-    final medicine = result?.medicine;
-    if (medicine == null) return;
-
-    _nextId++;
-    setState(() => _meds.add(medicine));
-    await _save();
-    await NotificationService.instance.scheduleMedicine(medicine);
-
-    if (!mounted) return;
-    final next = _nextReminderFor(medicine);
-    final s = AppStrings.of(context);
-    final today = dateOnly(DateTime.now());
-    final reminderDay = next == null ? null : dateOnly(next);
-    final message = next == null
-        ? s.noUpcomingReminder
-        : reminderDay == today
-            ? s.firstReminderToday(timeLabel(next.hour * 60 + next.minute))
-            : reminderDay == today.add(const Duration(days: 1))
-                ? s.firstReminderTomorrow(timeLabel(next.hour * 60 + next.minute))
-                : s.firstReminderOn(
-                    MaterialLocalizations.of(context).formatMediumDate(next),
-                    timeLabel(next.hour * 60 + next.minute),
-                  );
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+Future<void> _addMedicine() async {
+  if (!PremiumService.instance.isPremium.value &&
+      _meds.length >= PremiumService.freeMedicineLimit) {
+    await _showPaywall();
+    return;
   }
+  final result = await showDialog<MedicineDialogResult>(
+    context: context,
+    builder: (_) => MedicineDialog(newId: _nextId),
+  );
+  final medicine = result?.medicine;
+  if (medicine == null) return;
+
+  _nextId++;
+  setState(() => _meds.add(medicine));
+  await _save();
+  await _scheduleSafely(medicine);
+
+  if (!mounted) return;
+  _showReminderSummary(medicine);
+  NotificationService.instance.requestExactAlarmOnce();
+}
+
+Future<void> _scheduleSafely(Medicine m) async {
+  try {
+    await NotificationService.instance.scheduleMedicine(m);
+  } catch (e, stackTrace) {
+    debugPrint('NOTIFICATION ERROR: ${m.name} | ID: ${m.id} | ERROR: $e');
+    debugPrintStack(stackTrace: stackTrace);
+  }
+}
+
+void _showReminderSummary(Medicine medicine) {
+  final next = _nextReminderFor(medicine);
+  final s = AppStrings.of(context);
+  final today = dateOnly(DateTime.now());
+  final reminderDay = next == null ? null : dateOnly(next);
+  final message = next == null
+      ? s.noUpcomingReminder
+      : reminderDay == today
+          ? s.firstReminderToday(timeLabel(next.hour * 60 + next.minute))
+          : reminderDay == today.add(const Duration(days: 1))
+              ? s.firstReminderTomorrow(timeLabel(next.hour * 60 + next.minute))
+              : s.firstReminderOn(
+                  MaterialLocalizations.of(context).formatMediumDate(next),
+                  timeLabel(next.hour * 60 + next.minute),
+                );
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
 
 
   Future<void> _deleteMedicine(Medicine m) async {
@@ -1480,7 +1528,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (picked != null) _goTo(_center + daysBetween(_today, picked));
   }
 
-  void _openEditDialog(BuildContext context, Medicine medicine) async {
+  Future<void> _openEditDialog(BuildContext context, Medicine medicine) async {
     final result = await showDialog<MedicineDialogResult>(
       context: context,
       builder: (context) => MedicineDialog(existingMedicine: medicine),
@@ -1498,8 +1546,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final index = _meds.indexWhere((m) => m.id == updated.id);
       if (index != -1) _meds[index] = updated;
     });
-    await NotificationService.instance.scheduleMedicine(updated);
     await _save();
+    await _scheduleSafely(updated);
+
+    if (!mounted) return;
+    _showReminderSummary(updated);
   }
 
   List<Dose> _dosesFor(DateTime day) {
@@ -1787,49 +1838,72 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (schedule.isNotEmpty) Text(schedule.join(' • ')),
         if (endText != null)
           Text(endText,
-              style: (ended || (daysLeft ?? 99) <= 3)
+              style: (ended || (daysLeft ?? 99) <= 1)
                   ? TextStyle(color: errorColor)
                   : null),
       ],
     );
   }
 
-  Widget _buildAlerts() {
-    final s = AppStrings.of(context);
-    final messages = <String>[];
-    for (final m in _meds) {
-      final end = m.endDay;
-      final daysLeft = end == null ? null : daysBetween(_today, end);
-      if (daysLeft != null && daysLeft < 0) continue;
-      if (daysLeft != null && daysLeft <= 3) {
-        messages.add(
-            daysLeft == 0 ? s.endsToday(m.name) : s.endsIn(m.name, daysLeft));
-      }
-    }
-    if (messages.isEmpty) return const SizedBox.shrink();
+Future<void> _dismissAlerts(List<String> keys) async {
+  setState(() => _dismissedAlerts.addAll(keys));
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_dismissedAlertsKey, _dismissedAlerts.toList());
+  } catch (_) {}
+}
 
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      color: scheme.errorContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.warning_amber_rounded, color: scheme.onErrorContainer),
-            const SizedBox(width: 12),
-            Expanded(
+Widget _buildAlerts() {
+  final s = AppStrings.of(context);
+  final keys = <String>[];
+  final messages = <String>[];
+  for (final m in _meds) {
+    final end = m.endDay;
+    if (end == null) continue;
+    final daysLeft = daysBetween(_today, end);
+    if (daysLeft < 0 || daysLeft > 1) continue;
+    final key = '${m.id}|${m.endDate}';
+    if (_dismissedAlerts.contains(key)) continue;
+    keys.add(key);
+    messages.add(
+        daysLeft == 0 ? s.endsToday(m.name) : s.endsIn(m.name, daysLeft));
+  }
+  if (messages.isEmpty) return const SizedBox.shrink();
+
+  final scheme = Theme.of(context).colorScheme;
+  return Card(
+    margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+    color: scheme.errorContainer,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Icon(Icons.warning_amber_rounded,
+                color: scheme.onErrorContainer),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
               child: Text(
                 messages.join('\n'),
                 style: TextStyle(color: scheme.onErrorContainer),
               ),
             ),
-          ],
-        ),
+          ),
+          IconButton(
+            tooltip: s.closeBtn,
+            icon: Icon(Icons.close, color: scheme.onErrorContainer),
+            onPressed: () => _dismissAlerts(keys),
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
+}
 
   Widget _buildSettingsTab(AppStrings s) {
   const supported = ['tr', 'en', 'de', 'es', 'fr', 'it', 'ru', 'zh', 'ja', 'ar'];
